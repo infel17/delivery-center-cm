@@ -1,0 +1,19 @@
+# Transformation
+# Core and adapter are kept on the same minor. dbt 1.10 is deprecated and no
+# longer patched, so we track 1.12.
+dbt-core~=1.12.8
+dbt-snowflake~=1.12.6
+
+# Ingestion
+# dbt-snowflake 1.12 requires snowflake-connector-python>=4.2 and
+# cryptography>=46.0.5 — pinning these lower silently downgrades the adapter.
+snowflake-connector-python[pandas]~=5.3
+pandas~=2.2
+Faker~=30.0
+python-dotenv~=1.0
+cryptography~=51.0   # required for Snowflake key-pair auth
+
+# Code quality
+sqlfluff~=4.6
+sqlfluff-templater-dbt~=4.6
+pre-commit~=4.7

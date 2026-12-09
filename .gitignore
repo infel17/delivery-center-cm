@@ -1,0 +1,39 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+profiles.yml
+**/profiles.yml
+*.p8
+*.pem
+*.key
+rsa_key*
+
+# --- Source data (downloaded from Kaggle, too large / not ours to redistribute) ---
+data/*
+!data/.gitkeep
+
+# --- dbt ---
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- Tooling ---
+.sqlfluff.cache
+.DS_Store
+Thumbs.db
+
+# --- Local profiling output (regenerate anytime) ---
+docs/profiling/*.txt
+docs/profiling/*.csv
+notes.md
+PROJECT_PLAN.md
