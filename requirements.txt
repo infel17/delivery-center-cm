@@ -11,6 +11,7 @@ snowflake-connector-python[pandas]~=5.3
 pandas~=2.2
 Faker~=30.0
 python-dotenv~=1.0
+kaggle~=2.2          # dataset download (token in ~/.kaggle, never in the repo)
 cryptography~=51.0   # required for Snowflake key-pair auth
 
 # Code quality

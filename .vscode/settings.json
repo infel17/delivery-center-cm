@@ -1,0 +1,10 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "dbt.dbtPythonPathOverride": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "sqlfluff.executablePath": "${workspaceFolder}/.venv/Scripts/sqlfluff.exe",
+  "sqlfluff.config": "${workspaceFolder}/.sqlfluff",
+  "files.associations": {
+    "dbt/**/*.sql": "jinja-sql",
+    "dbt/**/*.yml": "jinja-yaml"
+  }
+}
