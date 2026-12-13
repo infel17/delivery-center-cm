@@ -35,5 +35,11 @@ Thumbs.db
 # --- Local profiling output (regenerate anytime) ---
 docs/profiling/*.txt
 docs/profiling/*.csv
+
+# --- Personal notes, findings and plans (local only, never committed) ---
 notes.md
 PROJECT_PLAN.md
+book_notes.md
+model_design_guide.md
+docs/data_findings.md
+docs/monetization_recommendations.md

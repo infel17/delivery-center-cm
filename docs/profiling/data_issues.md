@@ -94,8 +94,9 @@ rule in staging or intermediate. **Low** = clean up or document.
 | T3 | **Out-of-order timestamps** | ready < accepted: 2,963 (0.86%); in_expedition < collected: 881; finished < created: 144 | Medium | Keep the raw values. Compute durations only when they're ≥ 0; otherwise null + `has_timestamp_anomaly` flag. |
 | T4 | **Canceled orders that look delivered** | 2,204 canceled orders have a DELIVERED delivery; 1,362 of them have a `finished` timestamp | Medium | Trust `order_status` (the business status) and exclude them from margin. Count them in a data-quality test (warn). |
 | T5 | Created-date part columns disagree with `order_moment_created` | day: 2, hour: 3 | Low | Drop the part columns and derive them from the timestamp (single source of truth). |
-| T6 | Timestamps are text in the US 12-hour format `1/1/2021 12:01:36 AM` | all rows; 0 parse failures | Low | `to_timestamp_ntz(col, 'MM/DD/YYYY HH12:MI:SS AM')` in staging. No timezone is given: assume local Brazil time (Porto Alegre/SP/RJ/Curitiba all use UTC−3 in 2021). |
+| T6 | Timestamps are text in the US 12-hour format `1/1/2021 12:01:36 AM` | all rows; 0 parse failures | Low | `to_timestamp_ntz(col, 'MM/DD/YYYY HH12:MI:SS AM')` in staging. No timezone is given. The hourly pattern shows they are UTC (T8): convert to UTC−3 in staging. |
 | T7 | Events run past the data window | created ends 2021-04-30; finished goes to 2021-05-07 | Low | Expected (late-arriving updates). This is exactly what the incremental lookback has to catch. |
+| T8 | **Timestamps are UTC, not local time** | read as local, lunch peaks at 15:00 and dinner at 22-23:00, and 9% of orders fall at 0-2 AM; read as UTC−3, the peaks are 12:00 and 19-20:00 and activity follows mall hours | High | Convert with `convert_timezone('UTC', 'America/Sao_Paulo', ts)` in staging. Order day, hour and month are local (C3, C6). The local data window is 2020-12-31 21:00 to 2021-04-30 21:00. |
 
 ### Pre-computed duration metrics (`order_metric_*`)
 
@@ -112,21 +113,26 @@ rule in staging or intermediate. **Low** = clean up or document.
 |---|---|---|---|---|
 | M1 | **Extreme order amounts** that look like test orders | max 1,788,306.11 (canceled); 100,000.11 / 25,000 / 20,000 finished with a fee of 0; 63 orders > 5,000 | High | `is_amount_outlier` flag (e.g. > 5,000) and exclusion from the headline metric. Document the threshold. |
 | M2 | Payments add up to `order_amount + delivery_fee` | 97.07% match within 0.01 | Info | Confirms the customer pays both to the platform. A reconciliation test with a tolerance; investigate the 3%. |
-| M3 | `order_delivery_cost` null | 7,205 (finished: 1.7%) | Medium | Don't treat null as 0 silently. Exclude the order from the margin, or impute with the hub median, and flag it. Decide together with the metric. |
+| M3 | `order_delivery_cost` null | 7,205 (finished: 1.7%). Of the 6,000 finished: 2,653 have no delivery (cost 0 is right), 3,347 have a delivery (truly missing) | Medium | Don't treat null as 0 silently. Exclude the order from the margin, or impute with the hub median, and flag it. Decide together with the metric. |
 | M4 | Delivery fee = 0 | 35.6% of finished orders (GOOD stores: 62%) | Info | Real business behaviour (free delivery). For GOOD stores the free share rises with order size: 41% at 50–75 BRL, ~76% above 150, which suggests a soft "free above ~100 BRL" rule. For FOOD it falls with size, which suggests promotions. It depends on the channel (CHOCO PLACE 90% free) and is mostly not a store policy: only 8% of free orders come from always-free stores. It's the main driver of negative delivery margin, which makes it a good insight for the dashboard. |
 | M5 | `payment_fee` null | 175 | Low | Treat as 0 (vouchers and benefits have 0 fee) and flag it. |
 | M6 | Payment status other than PAID | CHARGEBACK 438, AWAITING 15 | Low | Count only PAID toward revenue. Expose chargebacks as their own measure. |
 | M7 | Zero amounts | 764 orders, 125 payments | Low | Keep them, with an `accepted_range` test (≥ 0). |
 | M8 | `order_amount` / `payment_amount` currency | Not stated (BRL) | Low | Document as BRL. |
+| M9 | Canceled orders that still carry a delivery cost | 1,195 orders, 12,949 BRL; almost all already collected by a driver | Low | A real cost the per-order margin ignores (C2). Report it as a separate "cost of cancellations" measure. |
+| M10 | `MEAL_BENEFIT` payments never have a fee | 0 on all 6,687 payments (424k BRL) | Low | Meal-card networks usually charge merchants several percent, so the fee is probably missing, not 0. Keep 0 (the data), document that payment fees are understated for these orders. |
+| M11 | `VOUCHER_DC` pays whole orders, not discounts | 465 payments, 39k BRL; median 70.95, 93% not split, 56% with a fee | Low | Looks like prepaid credit, not a coupon. K2 counts it as a Delivery Center cost; the amount is too small to change the answer. Document the doubt. |
 
 ### Deliveries and drivers
 
 | # | Issue | Size | Severity | Handling |
 |---|---|---|---|---|
 | R1 | Deliveries with no driver | 15,886 (4.2%), of which 8,601 are DELIVERED | Medium | `-1` unknown-driver member in `dim_driver`. A `not_null` test with severity *warn* rather than error. |
-| R2 | Impossible distances | max 7,251 km; 509 deliveries > 50 km; 11 deliveries of 0 m; 73 null | Medium | Flag > 50 km as an outlier. Don't feed them into per-km metrics. |
+| R2 | Impossible distances | max 7,251 km; 509 deliveries > 50 km (437 of them > 1,000 km, only ~10 at 50-100 km); 11 deliveries of 0 m; 73 null | Medium | Flag > 50 km as an outlier. Don't feed them into per-km metrics. |
 | R3 | Drivers who never deliver | 241 of 4,824 | Info | Fine for a dimension. |
 | R4 | Status `DELIVERING` left open | 223 deliveries | Low | In-flight or abandoned. Accepted value. |
+| R5 | A logistic-operator driver on a bicycle | 1 of 885 operators (all others are MOTOBOY) | Info | Probably a data-entry error. Keep as is; too small to matter. |
+| R6 | **Two driver ids are shared logistic-operator accounts** (25651, 26223) | 19,488 deliveries (5.4% of deliveries with a driver); up to 608 a day, in several cities at once | Medium | Keep them for cost and margin: the deliveries are real. Flag `is_shared_account` in `dim_driver` and exclude them from per-driver metrics (deliveries per driver, driver rankings). Detect by rule (e.g. > 50 deliveries in a day) rather than hard-coded ids, with a test. |
 
 ### Stores, hubs and channels
 
@@ -135,9 +141,10 @@ rule in staging or intermediate. **Low** = clean up or document.
 | S1 | **`stores.csv` and `hubs.csv` are Latin-1, not UTF-8** | e.g. `SÃO PAULO` | High (for loading) | Set `ENCODING = 'ISO-8859-1'` in the Snowflake file format for these two files, or the accents get corrupted. |
 | S2 | Store names with trailing spaces | 887 of 951 | Low | `trim()` in staging. |
 | S3 | Store names shared by several store IDs | 148 names | Info | Chains or brands. Never join or group by name; always use `store_id`. |
-| S4 | Many stores share coordinates | 883 stores share coordinates with another store; 291 have exactly their hub's coordinates; 16 are null | Info | Expected: stores are shops inside a mall (hub). Use hub-level geography. Note the hub "HUBLESS SHOPPING", which probably holds stores with no real hub. |
+| S4 | Many stores share coordinates | 883 stores share coordinates with another store; 291 have exactly their hub's coordinates; 16 are null | Info | Expected: stores are shops inside a mall (hub). Use hub-level geography. The hub "HUBLESS SHOPPING" turned out to be 1 store with 5 orders: a tiny hub, not a special case. |
 | S5 | `store_plan_price` null or odd | 115 null; values 0.01 and 1.00 | Low | Not used per order (see the metric decision). Document it. |
 | S6 | Unused channel | 1 of 40 | Info | Fine for a dimension. |
+| S7 | Store coordinates far from the store's hub | median 86 m, p95 2.4 km, max 1,113 km (found 2026-12-13) | Low | Broken coordinates. Store coordinates aren't used; geography comes from the hub (E1). |
 
 ---
 

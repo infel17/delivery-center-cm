@@ -6,8 +6,40 @@ policies, shipped through GitHub Actions, and surfaced in Tableau.
 
 **Headline metric:** contribution margin per order.
 
-> Status: Day 1 — scaffolding. See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the build plan
-> and [notes.md](notes.md) for design decisions and interview prep.
+**Business questions:**
+1. What minimum commission (take rate) makes orders break even, and where is it highest?
+2. Monetization diagnostics: where does Delivery Center leave money on the table, and
+   what should it change? Free-delivery rules, delivery fee by distance, store plans,
+   commission per channel and city, payment fees, promotion funding and cancellations,
+   each with evidence and a size. The sizes assume customers and stores behave the same
+   after a change, so they are upper bounds to be tested, not optimized prices.
+
+> Status: in progress — ingestion and dbt staging.
+
+---
+
+## Why this dataset
+
+The source ([Kaggle: Brazilian Delivery Center](https://www.kaggle.com/datasets/nosbielcs/brazilian-delivery-center))
+already has keys and looks like a star schema: orders with stores, channels, payments
+and deliveries around them. It is a normalized export of an operational system, not an
+analytics model, and most of the work is in the gap between the two:
+
+| In the source | What this project builds |
+|---|---|
+| `stores → hubs`: a chain of lookups (snowflaked) | `dim_store` with the hub's attributes on it |
+| `payments`, `deliveries`: several rows per order | one row per order: payments summed, one driver picked, `delivery_count` kept |
+| Timestamps as text; date-part columns that disagree with them | parsed timestamps, `dim_date` |
+| Lifecycle stages with gaps and out-of-order values | accumulating snapshot: milestones, durations, anomaly flags |
+| No margin, and no commission column | `contribution_margin` with explicit, documented assumptions (`take_rate`, K1/K2) |
+| No driver city; shared operator accounts unmarked | `driver_city`, `is_shared_account` |
+| A static snapshot | incremental loads with late-arriving updates, SCD2 |
+
+The interesting decisions are about grain (joining raw payments would inflate revenue),
+the metric definition (what Delivery Center actually earns), data quality and
+incremental loading, not about drawing the star. The evidence behind every decision is
+in [docs/profiling/data_issues.md](docs/profiling/data_issues.md) and
+[docs/data_assumptions.md](docs/data_assumptions.md).
 
 ---
 
