@@ -43,7 +43,7 @@ by ID. Evidence is in [profiling/data_issues.md](profiling/data_issues.md).
 | E1 | Geography | A hub is a shopping mall, and stores sit inside it. Geography is at hub level. | ✅ Hub names, shared store coordinates | |
 | E2 | Dimensions | A store is identified by `store_id`, never by name (some names are shared by several stores). | ✅ | |
 | E3 | Loading | `stores.csv` and `hubs.csv` are Latin-1, not UTF-8. | ✅ Detected | |
-| E4 | Dimensions | Dimension attributes don't change over the 4 months. SCD2 changes are planted for the demo only. | 🟡 There's no history in the source | |
+| E4 | Dimensions | Dimension attributes don't change over the 4 months. No SCD2: the loader plants no changes (decided 2026-12-13). | 🟡 There's no history in the source | |
 | E5 | Geography | Deliveries and drivers stay within the hub's city. The 6 drivers who delivered in more than one city are ignored; `driver_city` = the hub city of most of the driver's deliveries. | ✅ 4,577 of 4,583 drivers work in one city; distances are local | |
 | E6 | Dimensions | A driver id with an impossible workload (> 50 deliveries in a day) is a shared logistic-operator account: flagged `is_shared_account`, kept in cost and margin, excluded from per-driver metrics. Today: 25651 and 26223. | ✅ Up to 608 deliveries a day, in several cities at once | |
 | F1 | Nature | The data is fictional and anonymized: results illustrate the method, not the real company. | ✅ Kaggle description | |

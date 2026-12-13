@@ -33,7 +33,7 @@ analytics model, and most of the work is in the gap between the two:
 | Lifecycle stages with gaps and out-of-order values | accumulating snapshot: milestones, durations, anomaly flags |
 | No margin, and no commission column | `contribution_margin` with explicit, documented assumptions (`take_rate`, K1/K2) |
 | No driver city; shared operator accounts unmarked | `driver_city`, `is_shared_account` |
-| A static snapshot | incremental loads with late-arriving updates, SCD2 |
+| A static snapshot | incremental loads with late-arriving updates |
 
 The interesting decisions are about grain (joining raw payments would inflate revenue),
 the metric definition (what Delivery Center actually earns), data quality and
