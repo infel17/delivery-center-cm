@@ -6,7 +6,8 @@ Usage (from the repo root):
 
 For each CSV:
   1. create (or replace) a table with one VARCHAR column per CSV column,
-     plus _source_file and _loaded_at
+     plus _loaded_at (load time, UTC). Every RAW_SOURCE table has this same shape:
+     source columns + _loaded_at, nothing else
   2. PUT the file into an internal stage (Snowflake-managed storage)
   3. COPY INTO the table from the stage, with the file's encoding
      (stores and hubs are Latin-1, the rest UTF-8)
@@ -76,7 +77,6 @@ def load_table(cur, table: str) -> tuple[int, int]:
     cur.execute(f"""
         create or replace table {TARGET}.{table} (
             {column_ddl},
-            _source_file varchar,
             _loaded_at timestamp_ntz
         )
     """)
@@ -86,9 +86,10 @@ def load_table(cur, table: str) -> tuple[int, int]:
 
     positions = ", ".join(f"${i}" for i in range(1, len(columns) + 1))
     cur.execute(f"""
-        copy into {TARGET}.{table} ({", ".join(columns)}, _source_file, _loaded_at)
+        copy into {TARGET}.{table} ({", ".join(columns)}, _loaded_at)
         from (
-            select {positions}, metadata$filename, current_timestamp()::timestamp_ntz
+            -- sysdate() is UTC as timestamp_ntz, independent of the session timezone
+            select {positions}, sysdate()
             from @{STAGE}/{table}/
         )
         file_format = (format_name = '{TARGET}.{file_format}')

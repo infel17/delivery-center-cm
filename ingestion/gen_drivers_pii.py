@@ -76,7 +76,7 @@ def main() -> int:
 
         used_cpfs: set[str] = set()
         df = pd.DataFrame([fake_driver(fake, d, seed, used_cpfs) for d in driver_ids])
-        df["_GENERATED_AT"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ")
+        df["_LOADED_AT"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ")
 
         cur.execute(f"""
             create or replace table {TARGET}.{TABLE} (
@@ -87,7 +87,7 @@ def main() -> int:
                 driver_cpf varchar,
                 driver_birth_date varchar,
                 driver_pix_key varchar,
-                _generated_at timestamp_ntz
+                _loaded_at timestamp_ntz  -- UTC, same as every RAW_SOURCE table
             ) comment = 'SYNTHETIC personal data (Faker) for existing drivers; demo of PII governance'
         """)
         ok, _, rows, _ = write_pandas(con, df, TABLE.upper(), database="RAW_SOURCE",
