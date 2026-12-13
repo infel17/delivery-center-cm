@@ -1,0 +1,23 @@
+name: delivery_center
+version: "1.0.0"
+profile: delivery_center      # must match the top-level key in profiles.yml
+
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  delivery_center:
+    staging:
+      +materialized: view     # cheap; always shows the latest RAW data
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table    # BI reads these, so they should be fast
+      +schema: marts
