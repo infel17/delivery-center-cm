@@ -10,6 +10,9 @@ macro-paths: ["macros"]
 snapshot-paths: ["snapshots"]
 clean-targets: ["target", "dbt_packages"]
 
+flags:
+  send_anonymous_usage_stats: false
+
 models:
   delivery_center:
     staging:

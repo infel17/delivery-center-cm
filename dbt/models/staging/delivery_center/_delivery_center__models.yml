@@ -1,0 +1,318 @@
+version: 2
+
+# Staging models: one per source table, deduplicated, renamed and cast.
+# unique + not_null on every grain key proves the dedupe worked: the loader plants ~1% duplicates.
+
+models:
+  - name: stg_delivery_center__deliveries
+    description: >
+      One row per delivery trip, latest copy from RAW. An order can have several trips [G2];
+      all trips of an order share the same distance, so it is never summed [B3].
+    columns:
+      - name: delivery_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: FK to orders (delivery_order_id in the source) [B1].
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__orders')
+                field: order_id
+      - name: driver_id
+        description: FK to drivers. Null on 4.2% of trips; mapped to the unknown driver -1 downstream [R1, B5].
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__drivers')
+                field: driver_id
+      - name: delivery_distance_meters
+        description: Store to customer distance, meters. > 50 km is flagged downstream [R2, D2].
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: delivery_status
+        description: DELIVERED, CANCELLED, or DELIVERING (a trip left open) [R4].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['DELIVERED', 'CANCELLED', 'DELIVERING']
+
+  - name: stg_delivery_center__payments
+    description: >
+      One row per payment, latest copy from RAW. An order can be paid in several parts,
+      mostly ONLINE + VOUCHER: 13.2% of orders have more than one payment [G1], so payments
+      are summed per order before any join with orders, or revenue would be counted twice [B2].
+      Only PAID payments count toward revenue [A6].
+    columns:
+      - name: payment_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: order_id
+        description: FK to orders (payment_order_id in the source) [B1].
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__orders')
+                field: order_id
+      - name: payment_amount
+        description: Amount paid with this method, BRL [A7]. 125 zero amounts are real and kept [M7].
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: payment_fee
+        description: >
+          Processing fee on this payment, BRL, assumed paid by Delivery Center [K1].
+          Null in the source on 175 payments, set to 0 here [M5, D5]; see is_missing_payment_fee.
+          Never negative: a payment processor doesn't pay the merchant.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: is_missing_payment_fee
+        description: True when payment_fee was null in the source and was set to 0.
+        data_tests:
+          - not_null
+      - name: payment_method
+        description: >
+          15 methods; ONLINE is 78% of payments. VOUCHER is funded by its issuer, only
+          VOUCHER_DC is a Delivery Center cost [K2]. MEAL_BENEFIT is an employer meal card.
+        data_tests:
+          - not_null
+      - name: payment_status
+        description: Only PAID counts toward revenue; CHARGEBACK and AWAITING are excluded downstream [A6, M6].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['PAID', 'CHARGEBACK', 'AWAITING']
+
+  - name: stg_delivery_center__orders
+    description: >
+      One row per order, the latest version in RAW: the loader re-sends an order when a later
+      lifecycle timestamp arrives. All orders, FINISHED and CANCELED. Timestamps are local
+      time (UTC-3), converted from UTC [T8, C3]. Lifecycle timestamps can be missing or out
+      of order [T1-T3]; durations are recomputed downstream, not taken from order_metric_* [C5].
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: store_id
+        description: FK to stores.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__stores')
+                field: store_id
+      - name: channel_id
+        description: FK to channels (sales channel).
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__channels')
+                field: channel_id
+      - name: order_status
+        description: >
+          Final status, FINISHED or CANCELED; the source has no time of change. A FINISHED
+          order can still have order_moment_finished null while it's in flight [C1].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FINISHED', 'CANCELED']
+      - name: order_amount
+        description: Product value, BRL. Values > 5,000 are test orders, flagged downstream [M1, D1].
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: order_delivery_fee
+        description: Delivery fee charged to the customer, BRL; kept by Delivery Center [A2]. 0 = free delivery [M4].
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: order_delivery_cost
+        description: >
+          What Delivery Center pays for the delivery, BRL [A3]. Null on 2% of orders: kept null
+          here, because 0 is right only for orders with no delivery [M3, D4].
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: order_moment_created
+        description: Order created, local time. Defines the order's day in every report [C6].
+        data_tests:
+          - not_null
+      - name: order_moment_accepted
+        description: Accepted by the store, local time.
+      - name: order_moment_ready
+        description: Ready for pickup, local time.
+      - name: order_moment_collected
+        description: Collected by the driver, local time.
+      - name: order_moment_in_expedition
+        description: In expedition, local time.
+      - name: order_moment_delivering
+        description: Out for delivery, local time. created -> delivering is the reliable operations measure [C4].
+      - name: order_moment_delivered
+        description: Delivered, local time. Mostly empty in the source [T1].
+      - name: order_moment_finished
+        description: Order closed in the system, local time; not the handover to the customer [C4].
+      - name: order_metric_expedition_speed_time
+        description: Source duration in minutes; column name typo fixed (expediton) [D4]. Not used [C5].
+
+  - name: stg_delivery_center__stores
+    description: >
+      One row per store, a shop inside a mall (hub), from the latest full copy in RAW.
+      Identify stores by id, never by name: some names are shared [E2, S3].
+    columns:
+      - name: store_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: hub_id
+        description: FK to hubs.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__hubs')
+                field: hub_id
+      - name: store_name
+        description: Trimmed of trailing spaces [S2].
+      - name: store_segment
+        description: FOOD (restaurants) or GOOD (retail goods).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FOOD', 'GOOD']
+      - name: store_plan_price
+        description: Store subscription, BRL, assumed monthly; kept out of the per-order margin [A5, S5].
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: store_latitude
+        description: Not used for geography, which comes from the hub [E1, S4].
+      - name: store_longitude
+        description: See store_latitude.
+
+  - name: stg_delivery_center__hubs
+    description: One row per hub, a shopping mall in one of 4 cities [E1].
+    columns:
+      - name: hub_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: hub_city
+        description: City, upper case, with accents (the CSV is Latin-1) [E3].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['SÃO PAULO', 'RIO DE JANEIRO', 'PORTO ALEGRE', 'CURITIBA']
+      - name: hub_state
+        description: Brazilian state code.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['SP', 'RJ', 'RS', 'PR']
+
+  - name: stg_delivery_center__channels
+    description: One row per sales channel; one channel has no orders [S6].
+    columns:
+      - name: channel_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: channel_type
+        description: MARKETPLACE (third-party apps) or OWN CHANNEL. The take rate is set per type [A4].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['MARKETPLACE', 'OWN CHANNEL']
+
+  - name: stg_delivery_center__drivers
+    description: One row per driver; 241 never deliver [R3]. No personal data.
+    columns:
+      - name: driver_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: driver_modal
+        description: Vehicle.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MOTOBOY', 'BIKER']
+      - name: driver_type
+        description: FREELANCE (independent, paid per delivery) or LOGISTIC OPERATOR (supplied by a logistics company).
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['FREELANCE', 'LOGISTIC OPERATOR']
+
+  - name: stg_delivery_center__drivers_pii
+    description: >
+      One row per driver: SYNTHETIC personal data (Faker, fixed seed) for the governance
+      demo [F3]. Email is hashed with a salt; the PIX key is dropped. Name, phone, CPF and
+      birth date pass through to dim_driver_pii, readable only by HR_ADMIN.
+    config:
+      meta:
+        contains_pii: true
+    columns:
+      - name: driver_id
+        description: Primary key, 1:1 with drivers.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__drivers')
+                field: driver_id
+      - name: driver_full_name
+        description: Full name. PII.
+        config:
+          meta: {pii: true}
+      - name: driver_email_hash
+        description: sha2-256 of the lower-cased, trimmed email plus a secret salt (hash_pii). Joinable, not readable.
+        data_tests:
+          - unique
+          - not_null
+      - name: driver_phone
+        description: Brazilian mobile number. PII.
+        config:
+          meta: {pii: true}
+      - name: driver_cpf
+        description: CPF (Brazilian tax id). PII.
+        config:
+          meta: {pii: true}
+        data_tests:
+          - unique
+      - name: driver_birth_date
+        description: Birth date. PII; shown downstream only as an age band.
+        config:
+          meta: {pii: true}
