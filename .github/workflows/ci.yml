@@ -1,0 +1,90 @@
+# CI: on every pull request into main, lint the SQL and build + test the whole dbt project
+# in a throwaway schema, then drop that schema.
+#
+# Logs in to Snowflake as the service user SVC_DBT (role TRANSFORMER) with its key pair.
+# Secrets (Settings -> Secrets and variables -> Actions):
+#   SNOWFLAKE_ACCOUNT, DBT_PRIVATE_KEY (the .p8 file), DBT_PRIVATE_KEY_PASSPHRASE, DBT_PII_SALT
+
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+# A new push to the same PR cancels the run still in progress.
+concurrency:
+  group: ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dbt:
+    name: SQLFluff + dbt build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
+      DBT_PII_SALT: ${{ secrets.DBT_PII_SALT }}
+      # One schema per PR in DEV: ci_pr_<n>, ci_pr_<n>_staging, ... (see generate_schema_name)
+      CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # profiles.yml is never in the repo: write one with a ci target. It goes to ~/.dbt,
+      # the same place as on a laptop, so dbt and SQLFluff's dbt templater both find it.
+      - name: Write the Snowflake key and the dbt profile
+        env:
+          DBT_PRIVATE_KEY: ${{ secrets.DBT_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.dbt ~/.snowflake
+          printf '%s\n' "$DBT_PRIVATE_KEY" > ~/.snowflake/svc_dbt.p8
+          chmod 600 ~/.snowflake/svc_dbt.p8
+          echo "DBT_PRIVATE_KEY_PATH=$HOME/.snowflake/svc_dbt.p8" >> "$GITHUB_ENV"
+          cat > ~/.dbt/profiles.yml <<'EOF'
+          delivery_center:
+            target: ci
+            outputs:
+              ci:
+                type: snowflake
+                account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+                user: svc_dbt
+                private_key_path: "{{ env_var('DBT_PRIVATE_KEY_PATH') }}"
+                private_key_passphrase: "{{ env_var('DBT_PRIVATE_KEY_PASSPHRASE') }}"
+                role: transformer
+                warehouse: wh_xs
+                database: dev
+                schema: "{{ env_var('CI_SCHEMA') }}"
+                threads: 4
+                query_tag: dbt_ci
+          EOF
+
+      - name: Install dbt packages
+        working-directory: dbt
+        run: dbt deps
+
+      - name: Lint SQL (SQLFluff)
+        run: sqlfluff lint dbt/models
+
+      - name: Build and test (dbt build)
+        working-directory: dbt
+        run: dbt build --target ci
+
+      # Runs even when a step above failed, so no CI schema is left behind.
+      - name: Drop the CI schemas
+        if: always()
+        working-directory: dbt
+        run: dbt run-operation drop_ci_schemas --target ci
