@@ -1,0 +1,110 @@
+version: 2
+
+# Intermediate models: grain decisions between staging and the marts.
+# unique on each grain key is the fan-out guard: if a join or a missing group by
+# multiplies rows, the test fails.
+
+models:
+  - name: int_payments_per_order
+    description: >
+      One row per order with at least one payment: payments summed per order before any
+      join with orders, so revenue is never counted once per payment [G1, B2]. Only PAID
+      payments count as money received, fees included [A6]. Orders with no payment (5.1%,
+      almost all canceled [G3]) are not here; the fact table flags them.
+    columns:
+      - name: order_id
+        description: Primary key. FK to orders.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__orders')
+                field: order_id
+      - name: payment_count
+        description: All payments of the order, any status.
+      - name: paid_payment_count
+        description: PAID payments only.
+      - name: paid_amount
+        description: "Money received, BRL: sum of PAID payments. Matches order_amount + delivery fee in 97% of orders [A1, M2]."
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: payment_fee
+        description: Processing fees on PAID payments, BRL, paid by Delivery Center [K1]. Fees on other statuses (38 payments, 59 BRL) are ignored.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: voucher_dc_amount
+        description: Part of paid_amount paid with VOUCHER_DC, prepaid Delivery Center credit, a Delivery Center cost [K2, M11].
+      - name: chargeback_amount
+        description: Payments reversed by the card holder, BRL; not money received, reported separately [M6].
+      - name: has_missing_payment_fee
+        description: True when a PAID payment of the order had no fee in the source (set to 0) [M5].
+        data_tests:
+          - not_null
+
+  - name: int_order_delivery
+    description: >
+      One row per order with at least one delivery trip: trip count, driver count, one
+      primary driver and one distance per order, so the fact table joins it 1:1 [B3, B4].
+      Orders with no trip (2.8%, store pickup or store-run delivery [G4]) are not here.
+    columns:
+      - name: order_id
+        description: Primary key. FK to orders.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__orders')
+                field: order_id
+      - name: primary_driver_id
+        description: >
+          Driver of the last DELIVERED trip that has a driver (largest delivery_id) [B4].
+          -1 = unknown: no delivered trip with a known driver [B5, R1].
+        data_tests:
+          - not_null
+      - name: delivery_count
+        description: All trips of the order, any status.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+      - name: delivered_trip_count
+        description: DELIVERED trips.
+      - name: driver_count
+        description: Distinct known drivers on DELIVERED trips; all of them were paid [B3].
+      - name: delivery_distance_meters
+        description: Store to customer distance, meters. The same on every trip of an order, so taken once, never summed [B3].
+
+  - name: int_driver_daily_deliveries
+    description: >
+      One row per driver per local day (the day the order was created [C6]): delivered trips
+      and orders. A driver id with > 50 delivered trips in a day is a logistic operator's
+      shared account [E6].
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [driver_id, delivery_date]
+    columns:
+      - name: driver_id
+        description: FK to drivers. Trips with no driver are left out.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__drivers')
+                field: driver_id
+      - name: delivery_date
+        description: Local day the order was created.
+        data_tests:
+          - not_null
+      - name: delivered_trip_count
+        description: DELIVERED trips that day.
+      - name: order_count
+        description: Distinct orders delivered that day.

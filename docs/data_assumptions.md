@@ -26,7 +26,7 @@ by ID. Evidence is in [profiling/data_issues.md](profiling/data_issues.md).
 | B1 | Grain | `order_id` = `payment_order_id` = `delivery_order_id`. | ✅ 100% of rows | |
 | B2 | Grain | Several payments on one order are summed per order before joining (split payment, e.g. ONLINE + VOUCHER). | ✅ / ⚙️ | |
 | B3 | Grain | Several deliveries on one order = one order split into several trips, not an address change or a reassignment. Cost is already per order, and distance is taken once (not summed). | ✅ Mostly: identical distances, mostly all DELIVERED | |
-| B4 | Grain | The order's driver = the driver of the last `DELIVERED` delivery. `delivery_count` is kept on the order. | ⚙️ Decision | |
+| B4 | Grain | The order's driver = the driver of the last `DELIVERED` delivery that has a driver (by `delivery_id`). `delivery_count` and `driver_count` are kept on the order. | ⚙️ Decision. Refined 2026-12-13: 228 of 5,356 orders with no driver on the last delivered trip have one on an earlier trip | |
 | B5 | Grain | An order with no delivery → driver = unknown member (`-1`). An order with no payment → payment fee 0, flagged. | ⚙️ Decision | |
 | C1 | Status | `order_status` is the truth: canceled orders that have a `DELIVERED` delivery stay canceled. | ⚙️ Decision | |
 | C2 | Status | Only `FINISHED` orders count toward the margin. The delivery cost of canceled orders (12,949 BRL on 1,195 orders, M9) is reported separately, not in the per-order margin. | ⚙️ Decision | |
