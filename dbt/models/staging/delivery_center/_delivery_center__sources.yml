@@ -1,0 +1,393 @@
+version: 2
+
+# Source: Delivery Center (Kaggle nosbielcs/brazilian-delivery-center)
+#
+# dbt reads RAW only. RAW_SOURCE is the frozen Kaggle snapshot and is never read by dbt
+# (TRANSFORMER has no grant on it); ingestion/load_batch.py copies it into RAW batch by batch.
+#
+# Every business column is VARCHAR: RAW is an exact text copy of the CSVs. Casting,
+# renaming, trimming and deduplication happen in staging, so a bad value fails a test
+# instead of failing the load.
+#
+# RAW is append-only: a row can arrive more than once (late-arriving order updates).
+# That is why primary keys get only not_null here; unique is tested on the staging models
+# after deduplication.
+#
+# IDs in brackets (G1, T6, K1...) point to docs/data_assumptions.md and
+# docs/profiling/data_issues.md. Row counts are from the full snapshot (2021-01-01..2021-04-30).
+
+sources:
+  - name: delivery_center
+    description: >
+      Orders of Delivery Center, a Brazilian platform that sells products of shops inside
+      shopping malls (hubs) on marketplaces and its own channels, and delivers them with its
+      own drivers. Four months of data, Jan-Apr 2021, 4 cities (SP, RJ, Porto Alegre,
+      Curitiba). The data is fictional, incomplete and anonymized under LGPD [F1, F2]:
+      results illustrate the method, not the real company. Amounts are BRL [A7];
+      timestamps are UTC (no timezone is given; the hourly pattern shows it) and are
+      converted to local time, UTC-3, in staging [C3, T8].
+    database: raw
+    schema: delivery_center
+    loader: ingestion/load_batch.py
+    config:
+      loaded_at_field: _loaded_at
+
+    tables:
+      # ---------------------------------------------------------------------------
+      # Facts
+      # ---------------------------------------------------------------------------
+      - name: orders
+        description: >
+          One row per order (368,999 in the snapshot). Holds the order value, the delivery
+          fee charged to the customer, the delivery cost paid to the driver, and the
+          lifecycle timestamps. Status is FINISHED (95.4%) or CANCELED. The lifecycle
+          timestamps are incomplete and sometimes out of order [T1-T3]; the order_metric_*
+          durations are not trusted and are recomputed in dbt [C5].
+        columns:
+          - name: order_id
+            description: Primary key. Joins to payments and deliveries [B1].
+            data_tests:
+              - not_null
+          - name: store_id
+            description: FK to stores. 0 orphans.
+            data_tests:
+              - not_null
+          - name: channel_id
+            description: FK to channels (sales channel). 0 orphans.
+            data_tests:
+              - not_null
+          - name: payment_order_id
+            description: Key payments use to point at the order. Equal to order_id in 100% of rows; dropped in staging [G5].
+          - name: delivery_order_id
+            description: Key deliveries use to point at the order. Equal to order_id in 100% of rows; dropped in staging [G5].
+          - name: order_status
+            description: >
+              Business status and the source of truth [C1]. Only FINISHED orders count toward
+              the margin [C2]. 2,204 CANCELED orders still have a DELIVERED delivery [T4].
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['FINISHED', 'CANCELED']
+          - name: order_amount
+            description: >
+              Value of the products, BRL, excluding the delivery fee. Median 71.60. Contains
+              test-like outliers up to 1,788,306.11; > 5,000 is flagged [M1, D1].
+          - name: order_delivery_fee
+            description: >
+              Delivery fee paid by the customer to Delivery Center [A2]. 0 on 35.6% of
+              finished orders (free delivery is real business behaviour) [M4].
+          - name: order_delivery_cost
+            description: >
+              What Delivery Center pays to have this order delivered, BRL: to the driver, or
+              to the logistics company for a logistic-operator driver [A3]. Per order, not
+              per delivery [B3]. Null on 7,205 orders (1.7% of finished) [M3, D4].
+          - name: order_created_hour
+            description: Hour part of order_moment_created. Disagrees with it on 3 rows; re-derived in staging [T5].
+          - name: order_created_minute
+            description: Minute part of order_moment_created. Re-derived in staging [T5].
+          - name: order_created_day
+            description: Day part of order_moment_created. Disagrees with it on 2 rows; re-derived in staging [T5].
+          - name: order_created_month
+            description: Month part of order_moment_created (1-4). Re-derived in staging [T5].
+          - name: order_created_year
+            description: Year part of order_moment_created (always 2021). Re-derived in staging [T5].
+          - name: order_moment_created
+            description: >
+              Order placed. Text in US 12-hour format, e.g. '1/1/2021 12:01:36 AM' [T6].
+              Never null. Defines the order's day in every report [C6].
+            data_tests:
+              - not_null
+          - name: order_moment_accepted
+            description: Store accepted the order. Same text format [T6]. 2.6% null.
+          - name: order_moment_ready
+            description: Order ready at the store. 6.8% null; earlier than accepted on 0.86% of rows [T3].
+          - name: order_moment_collected
+            description: Ready order picked up at the store, often not by the courier (most likely the hub team). 11.6% null.
+          - name: order_moment_in_expedition
+            description: Order reached the hub dispatch area and waits for a courier. 18.3% null; often skipped [T2].
+          - name: order_moment_delivering
+            description: Courier took the order at dispatch and is on the way. 6.9% null. created → delivering (time to dispatch) is the reliable operations measure [C4].
+          - name: order_moment_delivered
+            description: Driver confirmed the handover. 94.7% null even for finished orders, so not usable as the end of the lifecycle [T1].
+          - name: order_moment_finished
+            description: >
+              Order closed in the system, not the handover [C4]. End of the lifecycle; runs
+              up to 2021-05-07, past the data window (late updates) [T7].
+          - name: order_metric_collected_time
+            description: Source-computed ready → collected, minutes. Has negative values; not used [C5, D1].
+          - name: order_metric_paused_time
+            description: Source-computed in_expedition → delivering (waiting for a courier), minutes. Min -2,728; not used [C5, D1].
+          - name: order_metric_production_time
+            description: Source-computed created → ready (store accepts and prepares), minutes. Not used [C5].
+          - name: order_metric_walking_time
+            description: Source-computed ready → in_expedition (walk through the mall), minutes. Has negative values; not used [C5].
+          - name: order_metric_expediton_speed_time
+            description: Source-computed ready → delivering, minutes. Column name has a typo ("expediton"), renamed in staging [D4]. Not used [C5].
+          - name: order_metric_transit_time
+            description: Source-computed delivering → finished, minutes. 206 negative values; not used [C5, D1].
+          - name: order_metric_cycle_time
+            description: >
+              Source-computed created → finished, minutes. Matches the timestamps within
+              1 minute on only 94.6% of rows; max 107 days [D2, D3]. Not used [C5].
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW (UTC, timestamp_ntz). Used for freshness and the incremental lookback.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      - name: payments
+        description: >
+          One row per payment (400,834). An order can be paid in several parts, mostly
+          ONLINE + VOUCHER: 13.2% of orders have more than one payment, up to 9 [G1], so
+          payments are summed per order before any join [B2]. 5.1% of orders have no
+          payment, almost all of them canceled [G3]. The payments of an order add up to
+          order_amount + order_delivery_fee in 97% of orders [A1, M2].
+        columns:
+          - name: payment_id
+            description: Primary key.
+            data_tests:
+              - not_null
+          - name: payment_order_id
+            description: FK to orders.order_id [B1].
+            data_tests:
+              - not_null
+          - name: payment_amount
+            description: Amount paid with this method, BRL. 125 zero amounts [M7].
+          - name: payment_fee
+            description: >
+              Processing fee on this payment, BRL; around 1.5-2% for cards and online, 0 for
+              VOUCHER and MEAL_BENEFIT. Assumed to be paid by Delivery Center [K1]. 175 nulls,
+              treated as 0 [M5, D5].
+          - name: payment_method
+            description: >
+              15 methods. ONLINE is 78% of payments. VOUCHER is funded by its issuer, only
+              VOUCHER_DC is a Delivery Center cost [K2]. MEAL_BENEFIT is an employer meal card.
+              *_STORE methods are paid at the store, *_DC to Delivery Center.
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['ONLINE', 'VOUCHER', 'DEBIT', 'MEAL_BENEFIT', 'STORE_DIRECT_PAYMENT',
+                             'CREDIT', 'DEBIT_STORE', 'VOUCHER_STORE', 'PAYMENT_LINK', 'CREDIT_STORE',
+                             'MONEY', 'VOUCHER_DC', 'INSTALLMENT_CREDIT_STORE', 'VOUCHER_OL',
+                             'BANK_TRANSFER_DC']
+          - name: payment_status
+            description: Only PAID counts toward revenue; CHARGEBACK (438) and AWAITING (15) are excluded [A6, M6].
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['PAID', 'CHARGEBACK', 'AWAITING']
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      - name: deliveries
+        description: >
+          One row per delivery trip (378,843). 5.1% of orders have more than one delivery,
+          up to 8: a large order split into several trips, not a reassignment [G2, B3].
+          All trips of an order share the same distance, so distance is taken once, never
+          summed. 2.8% of orders have no delivery (store pickup or store-run delivery) [G4].
+        columns:
+          - name: delivery_id
+            description: Primary key.
+            data_tests:
+              - not_null
+          - name: delivery_order_id
+            description: FK to orders.order_id [B1].
+            data_tests:
+              - not_null
+          - name: driver_id
+            description: >
+              FK to drivers. Null on 15,886 deliveries (4.2%), 8,601 of them DELIVERED;
+              mapped to the unknown driver -1 [R1, B5]. The order's driver is the driver of
+              its last DELIVERED delivery [B4].
+          - name: delivery_distance_meters
+            description: >
+              Store to customer distance, meters. Median 2,073. 73 null, 11 zero, 509 above
+              50 km (max 7,251 km): > 50 km is flagged and kept out of distance metrics [R2, D2].
+          - name: delivery_status
+            description: DELIVERING (223 rows) is a trip left open, in flight or abandoned [R4].
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['DELIVERED', 'CANCELLED', 'DELIVERING']
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      # ---------------------------------------------------------------------------
+      # Dimensions. No history in the source: attributes are static over the 4 months [E4].
+      # ---------------------------------------------------------------------------
+      - name: stores
+        description: >
+          One row per store (951): a shop inside a mall (hub). Segment FOOD or GOOD.
+          The CSV is Latin-1 [E3, S1].
+        columns:
+          - name: store_id
+            description: Primary key. Always identify a store by id, never by name [E2].
+            data_tests:
+              - not_null
+          - name: hub_id
+            description: FK to hubs. 0 orphans.
+            data_tests:
+              - not_null
+          - name: store_name
+            description: >
+              887 of 951 names have trailing spaces, trimmed in staging [S2]. 148 names are
+              shared by several stores (chains or brands) [S3].
+          - name: store_segment
+            description: FOOD (restaurants) or GOOD (retail goods).
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['FOOD', 'GOOD']
+          - name: store_plan_price
+            description: >
+              Store subscription price, BRL, assumed monthly [A5]. Kept out of the per-order
+              margin. 115 null; odd values 0.01 and 1.00 [S5].
+          - name: store_latitude
+            description: Median store is 86 m from its hub (stores sit in the mall); 16 null; one is 1,113 km off. Not used, geography comes from the hub [S4, S7, E1].
+          - name: store_longitude
+            description: See store_latitude.
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      - name: hubs
+        description: >
+          One row per hub (32). A hub is a shopping mall in one of 4 cities: São Paulo (15),
+          Rio de Janeiro (9), Porto Alegre (4), Curitiba (4) [E1]. A hub holds 1 to 68 stores; four
+          hubs (incl. "HUBLESS SHOPPING") have a single store. The CSV is Latin-1, so check accents
+          (SÃO PAULO) after loading [E3, S1].
+        columns:
+          - name: hub_id
+            description: Primary key.
+            data_tests:
+              - not_null
+          - name: hub_name
+            description: Mall name, always "... SHOPPING".
+          - name: hub_city
+            description: City, upper case, with accents.
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ['SÃO PAULO', 'RIO DE JANEIRO', 'PORTO ALEGRE', 'CURITIBA']
+          - name: hub_state
+            description: Brazilian state code.
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ['SP', 'RJ', 'RS', 'PR']
+          - name: hub_latitude
+            description: Hub latitude.
+          - name: hub_longitude
+            description: Hub longitude.
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      - name: channels
+        description: >
+          One row per sales channel (40): 26 MARKETPLACE (third-party apps) and 14
+          OWN CHANNEL (Delivery Center's own, e.g. WhatsApp, phone). One channel has no
+          orders [S6].
+        columns:
+          - name: channel_id
+            description: Primary key.
+            data_tests:
+              - not_null
+          - name: channel_name
+            description: Anonymized channel name ("... PLACE").
+          - name: channel_type
+            description: MARKETPLACE or OWN CHANNEL.
+            data_tests:
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ['MARKETPLACE', 'OWN CHANNEL']
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      - name: drivers
+        description: >
+          One row per driver (4,824). 241 never deliver [R3]. Personal data lives in
+          drivers_pii.
+        columns:
+          - name: driver_id
+            description: Primary key.
+            data_tests:
+              - not_null
+          - name: driver_modal
+            description: Vehicle.
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ['MOTOBOY', 'BIKER']
+          - name: driver_type
+            description: >
+              How Delivery Center gets the driver. FREELANCE = independent courier paid per
+              delivery, motorbike or bicycle. LOGISTIC OPERATOR = supplied by a third-party
+              logistics company, motorbike only (one exception [R5]), longer trips, cheaper
+              per km.
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ['FREELANCE', 'LOGISTIC OPERATOR']
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
+
+      - name: drivers_pii
+        description: >
+          SYNTHETIC personal data for each driver, one row per driver_id, generated by
+          ingestion/gen_drivers_pii.py (Faker pt_BR, fixed seed) [F3]. Not part of the Kaggle
+          data: no real person is behind any row. It exists only to demonstrate hashing,
+          masking and role-based access. Every column except driver_id is PII: hash or
+          mask it in staging, never select it raw downstream.
+        config:
+          meta:
+            contains_pii: true
+            synthetic: true
+        columns:
+          - name: driver_id
+            description: Primary key, and 1:1 with drivers.driver_id.
+            data_tests:
+              - not_null
+          - name: driver_full_name
+            description: Full name. PII.
+            config:
+              meta: {pii: true}
+          - name: driver_email
+            description: Email on the reserved example.com domain. PII.
+            config:
+              meta: {pii: true}
+          - name: driver_phone
+            description: Brazilian mobile number. PII.
+            config:
+              meta: {pii: true}
+          - name: driver_cpf
+            description: CPF (Brazilian tax id), formatted 000.000.000-00, unique per driver. PII.
+            config:
+              meta: {pii: true}
+          - name: driver_birth_date
+            description: Birth date as ISO text; every driver was 18-65 in 2021. PII.
+            config:
+              meta: {pii: true}
+          - name: driver_pix_key
+            description: PIX payment key (random UUID). PII.
+            config:
+              meta: {pii: true}
+          - name: _loaded_at
+            description: When the loader wrote the row into RAW.
+          - name: _batch_id
+            description: Loader batch that wrote the row.
