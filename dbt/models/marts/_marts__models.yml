@@ -279,7 +279,8 @@ models:
         data_type: number(38, 0)
         description: >
           1-km band of delivery_distance_km, 0..10 (10 = 10 km or more): the same bands
-          the delivery cost is estimated by (macro distance_band_km). Null = no distance.
+          the delivery cost is estimated by (macro distance_band_km). Null when
+          delivery_distance_km is null: no distance, or above 50 km [R2].
         data_tests:
           - dbt_utils.accepted_range:
               arguments:

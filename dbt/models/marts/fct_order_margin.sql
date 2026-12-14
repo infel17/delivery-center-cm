@@ -54,7 +54,13 @@ costed as (
             when order_delivery_cost is not null then order_delivery_cost
             when delivered_trip_count > 0 then estimated_delivery_cost
             else 0
-        end as delivery_cost
+        end as delivery_cost,
+        -- implausible distances [R2] -> null, so BI can neither sum them per km nor band them
+        iff(
+            delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }},
+            delivery_distance_meters,
+            null
+        ) as plausible_distance_meters
     from estimated
 ),
 
@@ -82,15 +88,8 @@ final as (
         -- delivery economics, for the monetization diagnostics: what the delivery itself
         -- earns, by distance, and whether the customer got it free [P1, P3]
         order_delivery_fee - delivery_cost as delivery_margin,
-        -- implausible distances [R2] -> null, so a per-km scenario can't sum them
-        cast(
-            iff(
-                delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }},
-                delivery_distance_meters / 1000,
-                null
-            ) as number(10, 3)
-        ) as delivery_distance_km,
-        cast({{ distance_band_km('delivery_distance_meters') }} as number(38, 0))
+        cast(plausible_distance_meters / 1000 as number(10, 3)) as delivery_distance_km,
+        cast({{ distance_band_km('plausible_distance_meters') }} as number(38, 0))
             as distance_band_km,
 
         -- flags
