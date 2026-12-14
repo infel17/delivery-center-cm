@@ -85,17 +85,27 @@ models:
         data_tests:
           - not_null
       - name: has_out_of_order_timestamps
-        description: A lifecycle stage is earlier than the one before it [D3, T3].
+        description: A lifecycle stage is earlier than the one before it [D3, T3]. Warns above 1% of orders (0.18% in dev).
         data_tests:
           - not_null
+          - true_share_at_most:
+              arguments:
+                max_percent: 1
+              config:
+                severity: warn
       - name: is_canceled_but_delivered
         description: CANCELED but has a delivered trip [T4].
         data_tests:
           - not_null
       - name: has_no_payment
-        description: No payment row at all [G3].
+        description: No payment row at all [G3]. Warns above 7% of orders (4.96% in dev).
         data_tests:
           - not_null
+          - true_share_at_most:
+              arguments:
+                max_percent: 7
+              config:
+                severity: warn
       - name: has_missing_payment_fee
         description: A PAID payment had no fee in the source (counted as 0) [M5].
         data_tests:
@@ -163,13 +173,23 @@ models:
         data_tests:
           - not_null
       - name: is_amount_outlier
-        description: order_amount above var order_amount_outlier_threshold (log-IQR far-out fence, 3382.66) [D1].
+        description: order_amount above var order_amount_outlier_threshold (log-IQR far-out fence, 3382.66) [D1]. Warns above 0.5% of orders (0.03% in dev).
         data_tests:
           - not_null
+          - true_share_at_most:
+              arguments:
+                max_percent: 0.5
+              config:
+                severity: warn
       - name: is_delivery_cost_imputed
-        description: delivery_cost is an estimate, not from the source [D4].
+        description: delivery_cost is an estimate, not from the source [D4]. Warns above 2% of orders (0.57% in dev).
         data_tests:
           - not_null
+          - true_share_at_most:
+              arguments:
+                max_percent: 2
+              config:
+                severity: warn
       - name: is_in_headline_metric
         description: Counted by the main number - FINISHED, closed and not an amount outlier [D6].
         data_tests:
@@ -324,6 +344,10 @@ models:
         data_tests:
           - unique
           - not_null
+          - dbt_utils.sequential_values:
+              arguments:
+                interval: 1
+                datepart: day
       - name: week_start_date
         description: Monday of the week.
       - name: day_of_week_number
