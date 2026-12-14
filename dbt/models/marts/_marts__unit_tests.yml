@@ -1,0 +1,83 @@
+version: 2
+
+# Unit tests check the logic on hand-made rows, not the real data: the data tests in
+# _marts__models.yml check what came out; these check that it was computed right.
+
+unit_tests:
+  - name: test_fct_order_margin_delivery_cost_and_margin
+    description: >
+      One order per delivery cost branch [D4], plus the metric flags [D6]:
+      1 cost in the source; 2 delivered but empty -> the hub and band estimate;
+      3 no delivered trip -> 0; 4 delivered but empty, no distance -> the overall median;
+      5 an amount outlier, kept in the table but out of the headline metric.
+      margin_before_commission = delivery fee - delivery cost - payment fee - voucher_dc.
+    model: fct_order_margin
+    overrides:
+      vars:
+        order_amount_outlier_threshold: 1000
+    given:
+      - input: ref('fct_orders')
+        rows:
+          - {order_id: 1, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 10, order_delivery_cost: 6, payment_fee: 1, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: 2500}
+          - {order_id: 2, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 5, order_delivery_cost: null, payment_fee: 0.5, voucher_dc_amount: 2, delivered_trip_count: 1, delivery_distance_meters: 2500}
+          - {order_id: 3, store_id: 10, order_status: CANCELED, order_moment_finished: null, order_amount: 100, order_delivery_fee: 0, order_delivery_cost: null, payment_fee: 0, voucher_dc_amount: 0, delivered_trip_count: 0, delivery_distance_meters: null}
+          - {order_id: 4, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 10, order_delivery_cost: null, payment_fee: 0, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: null}
+          - {order_id: 5, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 5000, order_delivery_fee: 10, order_delivery_cost: 4, payment_fee: 3, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: 2500}
+      - input: ref('stg_delivery_center__stores')
+        rows:
+          - {store_id: 10, hub_id: 1}
+      - input: ref('int_delivery_cost_estimates')
+        rows:
+          - {hub_id: 1, distance_band_km: 2, estimated_delivery_cost: 7, overall_median_delivery_cost: 8}
+    expect:
+      rows:
+        # 10 - 6 - 1 - 0
+        - {order_id: 1, delivery_cost: 6, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true}
+        # 5 - 7 (hub 1, band 2 km) - 0.5 - 2
+        - {order_id: 2, delivery_cost: 7, margin_before_commission: -4.5, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true}
+        # nothing delivered, nothing paid to a driver; canceled -> out of the headline
+        - {order_id: 3, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false}
+        # 10 - 8 (overall median: no distance, so no band) - 0 - 0
+        - {order_id: 4, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true}
+        # 10 - 4 - 3 - 0; above the threshold -> outlier, out of the headline
+        - {order_id: 5, delivery_cost: 4, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: true, is_in_headline_metric: false}
+
+  - name: test_fct_orders_incremental_picks_changed_orders
+    description: >
+      An incremental run rebuilds every order that changed in any source since the
+      watermark (max _loaded_at in the table, here 2026-01-01), and only those:
+      order 1 is old but got a late payment -> rebuilt with it, _loaded_at moves;
+      order 2 is old and unchanged -> not picked up; order 3 is new -> inserted.
+    model: fct_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        rows:
+          - {order_id: 1, _loaded_at: "2026-01-01 00:00:00"}
+          - {order_id: 2, _loaded_at: "2026-01-01 00:00:00"}
+      - input: ref('stg_delivery_center__orders')
+        rows:
+          - {order_id: 1, store_id: 10, channel_id: 20, order_amount: 100, _loaded_at: "2025-12-31 00:00:00"}
+          - {order_id: 2, store_id: 10, channel_id: 20, order_amount: 100, _loaded_at: "2025-12-31 00:00:00"}
+          - {order_id: 3, store_id: 10, channel_id: 20, order_amount: 100, _loaded_at: "2026-01-02 00:00:00"}
+      - input: ref('stg_delivery_center__payments')
+        rows:
+          - {order_id: 1, _loaded_at: "2026-01-02 00:00:00"}
+          - {order_id: 2, _loaded_at: "2025-12-31 00:00:00"}
+      - input: ref('stg_delivery_center__deliveries')
+        rows:
+          - {order_id: 2, _loaded_at: "2025-12-31 00:00:00"}
+      - input: ref('int_payments_per_order')
+        rows:
+          - {order_id: 1, paid_amount: 50, payment_fee: 1, _loaded_at: "2026-01-02 00:00:00"}
+          - {order_id: 2, paid_amount: 100, payment_fee: 2, _loaded_at: "2025-12-31 00:00:00"}
+      - input: ref('int_order_delivery')
+        rows:
+          - {order_id: 2, delivery_count: 1, _loaded_at: "2025-12-31 00:00:00"}
+    expect:
+      # the rows this run merges, not the whole table: order 2 must not be here
+      rows:
+        - {order_id: 1, paid_amount: 50, payment_fee: 1, has_no_payment: false, _loaded_at: "2026-01-02 00:00:00"}
+        - {order_id: 3, paid_amount: 0, payment_fee: 0, has_no_payment: true, _loaded_at: "2026-01-02 00:00:00"}

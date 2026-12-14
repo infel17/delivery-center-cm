@@ -32,7 +32,10 @@ per_order as (
         count(distinct iff(delivery_status = 'DELIVERED', driver_id, null)) as driver_count,
 
         -- all trips of an order share one distance: take it once, never sum it [B3]
-        max(delivery_distance_meters) as delivery_distance_meters
+        max(delivery_distance_meters) as delivery_distance_meters,
+
+        -- audit: the latest load of any of the order's trips; fct_orders' watermark
+        max(_loaded_at) as _loaded_at
     from deliveries
     group by order_id
 ),
@@ -45,7 +48,8 @@ final as (
         per_order.delivery_count,
         per_order.delivered_trip_count,
         per_order.driver_count,
-        per_order.delivery_distance_meters
+        per_order.delivery_distance_meters,
+        per_order._loaded_at
     from per_order
     left join primary_driver
         on per_order.order_id = primary_driver.order_id

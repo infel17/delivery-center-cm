@@ -31,7 +31,7 @@ analytics model, and most of the work is in the gap between the two:
 | `payments`, `deliveries`: several rows per order | one row per order: payments summed, one driver picked, `delivery_count` kept |
 | Timestamps as text; date-part columns that disagree with them | parsed timestamps, `dim_date` |
 | Lifecycle stages with gaps and out-of-order values | accumulating snapshot: milestones, durations, anomaly flags |
-| No margin, and no commission column | `contribution_margin` with explicit, documented assumptions (`take_rate`, K1/K2) |
+| No margin, and no commission column | `margin_before_commission` with explicit, documented assumptions (K1/K2); the take rate is a Tableau parameter on top |
 | No driver city; shared operator accounts unmarked | `driver_city`, `is_shared_account` |
 | A static snapshot | incremental loads with late-arriving updates |
 
@@ -57,7 +57,7 @@ RAW_SOURCE              frozen snapshot of the source
 RAW                     append-only landing zone
     │  dbt: staging     rename, cast, dedupe, hash PII
     │  dbt: intermediate  fan-out fixes, grain decisions
-    │  dbt: marts       fct_orders (accumulating snapshot) + dimensions
+    │  dbt: marts       fct_orders (accumulating snapshot), fct_order_margin + dimensions
     ▼
 PROD                    consumed live by Tableau as REPORTER
 ```
@@ -68,7 +68,7 @@ PROD                    consumed live by Tableau as REPORTER
 |---|---|---|
 | `staging` | `dbt/models/staging/` | One model per source table. Renaming, casting, deduplication, PII hashing. Views. |
 | `intermediate` | `dbt/models/intermediate/` | Fan-out resolution (payments per order), grain decisions. Ephemeral/views. |
-| `marts` | `dbt/models/marts/` | `fct_orders` (incremental `merge`) plus conformed dimensions. Tables. |
+| `marts` | `dbt/models/marts/` | `fct_orders` (incremental `merge`: the order's facts), `fct_order_margin` (rebuilt every run: delivery cost imputation, margin, headline-metric flags) plus conformed dimensions. Tables. |
 
 ## Repo map
 
