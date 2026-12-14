@@ -31,6 +31,11 @@ sources:
     loader: ingestion/load_batch.py
     config:
       loaded_at_field: _loaded_at
+      # load_batch.py is meant to run daily and copies every table each run, so one rule
+      # covers all of them. Checked by `dbt source freshness`, not by `dbt build`.
+      freshness:
+        warn_after: {count: 24, period: hour}
+        error_after: {count: 72, period: hour}
 
     tables:
       # ---------------------------------------------------------------------------
