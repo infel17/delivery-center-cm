@@ -116,3 +116,63 @@ unit_tests:
       rows:
         - {order_id: 1}
         - {order_id: 2}
+
+  - name: test_dim_driver_city_and_shared_account
+    description: >
+      driver_city is the hub city of most of the driver's DELIVERED trips; a tie goes to
+      the first city alphabetically, so the result is deterministic [E5]. Canceled trips
+      don't count. A driver who never delivered has no city [R3]. is_shared_account: more
+      than var shared_account_daily_trips (overridden to 3) delivered trips in one day; equal
+      to it is still a person [E6]. Plus the unknown driver -1 [B5, R1].
+      1 2 trips in CURITIBA, 1 in RIO; busiest day 3 = the limit -> CURITIBA, not shared;
+      2 1 trip in PORTO ALEGRE, 1 in CURITIBA (tie), 2 canceled in RIO -> CURITIBA;
+      3 never delivered -> no city, not shared;
+      4 busiest day 4 -> shared.
+    model: dim_driver
+    overrides:
+      vars:
+        shared_account_daily_trips: 3
+    given:
+      - input: ref('stg_delivery_center__drivers')
+        rows:
+          - {driver_id: 1, driver_modal: MOTOBOY, driver_type: FREELANCE}
+          - {driver_id: 2, driver_modal: BIKER, driver_type: FREELANCE}
+          - {driver_id: 3, driver_modal: MOTOBOY, driver_type: FREELANCE}
+          - {driver_id: 4, driver_modal: MOTOBOY, driver_type: LOGISTIC OPERATOR}
+      - input: ref('dim_store')
+        rows:
+          - {store_id: 10, hub_city: CURITIBA}
+          - {store_id: 20, hub_city: RIO DE JANEIRO}
+          - {store_id: 30, hub_city: PORTO ALEGRE}
+      - input: ref('stg_delivery_center__orders')
+        rows:
+          - {order_id: 1, store_id: 10}
+          - {order_id: 2, store_id: 10}
+          - {order_id: 3, store_id: 20}
+          - {order_id: 4, store_id: 30}
+          - {order_id: 5, store_id: 10}
+          - {order_id: 6, store_id: 20}
+          - {order_id: 7, store_id: 20}
+          - {order_id: 8, store_id: 20}
+      - input: ref('stg_delivery_center__deliveries')
+        rows:
+          - {order_id: 1, driver_id: 1, delivery_status: DELIVERED}
+          - {order_id: 2, driver_id: 1, delivery_status: DELIVERED}
+          - {order_id: 3, driver_id: 1, delivery_status: DELIVERED}
+          - {order_id: 4, driver_id: 2, delivery_status: DELIVERED}
+          - {order_id: 5, driver_id: 2, delivery_status: DELIVERED}
+          - {order_id: 6, driver_id: 2, delivery_status: CANCELLED}
+          - {order_id: 7, driver_id: 2, delivery_status: CANCELLED}
+          - {order_id: 8, driver_id: 4, delivery_status: DELIVERED}
+      - input: ref('int_driver_daily_deliveries')
+        rows:
+          - {driver_id: 1, delivered_trip_count: 3}
+          - {driver_id: 2, delivered_trip_count: 2}
+          - {driver_id: 4, delivered_trip_count: 4}
+    expect:
+      rows:
+        - {driver_id: 1, driver_modal: MOTOBOY, driver_type: FREELANCE, driver_city: CURITIBA, is_shared_account: false, is_unknown_driver: false}
+        - {driver_id: 2, driver_modal: BIKER, driver_type: FREELANCE, driver_city: CURITIBA, is_shared_account: false, is_unknown_driver: false}
+        - {driver_id: 3, driver_modal: MOTOBOY, driver_type: FREELANCE, driver_city: null, is_shared_account: false, is_unknown_driver: false}
+        - {driver_id: 4, driver_modal: MOTOBOY, driver_type: LOGISTIC OPERATOR, driver_city: RIO DE JANEIRO, is_shared_account: true, is_unknown_driver: false}
+        - {driver_id: -1, driver_modal: UNKNOWN, driver_type: UNKNOWN, driver_city: null, is_shared_account: false, is_unknown_driver: true}
