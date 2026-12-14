@@ -1,0 +1,109 @@
+# Deploy: on every merge into main, build and test the dbt project in PROD, the database
+# Tableau reads (PROD.MARTS as REPORTER; PROD.PII for HR_ADMIN only).
+#
+# main is what runs in production: nobody runs dbt against PROD by hand. The code has
+# already passed ci.yml in its pull request; this run puts it live.
+#
+# Same login as ci.yml: SVC_DBT, role TRANSFORMER, key pair from the repo secrets.
+# PROD.MARTS and PROD.PII must exist first (snowflake/00_setup.sql creates them and
+# their grants), so dbt builds into schemas REPORTER and HR_ADMIN can already read.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:        # re-deploy by hand from the Actions tab
+
+# One deploy at a time, and never cancel one halfway: two runs merging into fct_orders at
+# once could interleave. A newer merge waits for the running deploy, then runs.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dbt:
+    name: dbt build in PROD
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
+      DBT_PII_SALT: ${{ secrets.DBT_PII_SALT }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      # Target prod: generate_schema_name then uses the custom schema as is (MARTS, PII,
+      # STAGING...) instead of prefixing it, so the marts land in PROD.MARTS.
+      - name: Write the Snowflake key and the dbt profile
+        env:
+          DBT_PRIVATE_KEY: ${{ secrets.DBT_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.dbt ~/.snowflake
+          printf '%s\n' "$DBT_PRIVATE_KEY" > ~/.snowflake/svc_dbt.p8
+          chmod 600 ~/.snowflake/svc_dbt.p8
+          echo "DBT_PRIVATE_KEY_PATH=$HOME/.snowflake/svc_dbt.p8" >> "$GITHUB_ENV"
+          cat > ~/.dbt/profiles.yml <<'EOF'
+          delivery_center:
+            target: prod
+            outputs:
+              prod:
+                type: snowflake
+                account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+                user: svc_dbt
+                private_key_path: "{{ env_var('DBT_PRIVATE_KEY_PATH') }}"
+                private_key_passphrase: "{{ env_var('DBT_PRIVATE_KEY_PASSPHRASE') }}"
+                role: transformer
+                warehouse: wh_xs
+                database: prod
+                schema: marts
+                threads: 4
+                query_tag: dbt_prod
+          EOF
+
+      - name: Install dbt packages
+        working-directory: dbt
+        run: dbt deps
+
+      # Reports how old RAW is. It doesn't stop the deploy: batches are loaded by hand in
+      # this project, so stale RAW means "nobody ran the loader", not a broken pipeline.
+      # With a scheduled loader this step would be blocking.
+      - name: Check source freshness
+        working-directory: dbt
+        continue-on-error: true
+        run: dbt source freshness --target prod
+
+      # Unit tests are left out: they test the code, which ci.yml already did on the same
+      # commit, and they read nothing from PROD. Data tests still run, and a failing test
+      # stops everything downstream of the model it tests.
+      - name: Build and test (dbt build)
+        working-directory: dbt
+        run: dbt build --target prod --exclude-resource-type unit_test
+
+      # manifest.json is the state of PROD after this deploy: kept for later comparison
+      # (slim CI with state:modified), run_results.json for what passed and how long.
+      - name: Keep the run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-prod-artifacts
+          path: |
+            dbt/target/manifest.json
+            dbt/target/run_results.json
+            dbt/target/sources.json
+          retention-days: 30
+          if-no-files-found: ignore

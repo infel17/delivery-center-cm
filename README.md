@@ -152,6 +152,16 @@ PROD                    MARTS consumed live by Tableau as REPORTER; PII for HR_A
 | `intermediate` | `dbt/models/intermediate/` | Fan-out resolution (payments per order), grain decisions. Ephemeral/views. |
 | `marts` | `dbt/models/marts/` | `fct_orders` (incremental `merge`: the order's facts), `fct_order_margin` (rebuilt every run: delivery cost imputation, margin, headline-metric flags) plus conformed dimensions. Tables. |
 
+## CI/CD
+
+| Workflow | When | What |
+|---|---|---|
+| `ci.yml` | every pull request into `main` | SQLFluff, then `dbt build` (unit and data tests included) in a throwaway `DEV.CI_PR_<n>` schema, dropped at the end. Required to merge. |
+| `deploy.yml` | every merge into `main` | `dbt source freshness`, then `dbt build --target prod` into `PROD.MARTS` and `PROD.PII`. One deploy at a time. |
+| `cleanup.yml` | nightly | drops `CI_*` schemas in `DEV` older than 24 hours that a killed run left behind. |
+
+Nobody runs dbt against `PROD` by hand: what is in `main` is what is in production.
+
 ## Repo map
 
 ```
