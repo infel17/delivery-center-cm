@@ -79,6 +79,13 @@ jobs:
       - name: Lint SQL (SQLFluff)
         run: sqlfluff lint dbt/models
 
+      # A unit test that fakes `this` (an incremental run) reads the columns of the model's
+      # existing table, and the CI schema starts empty. Create the incremental models and
+      # their parents first, with no rows (--empty), so the unit test can run before them.
+      - name: Create empty incremental models for unit tests
+        working-directory: dbt
+        run: dbt run --select "+config.materialized:incremental" --empty --target ci
+
       - name: Build and test (dbt build)
         working-directory: dbt
         run: dbt build --target ci

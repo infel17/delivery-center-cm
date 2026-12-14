@@ -81,3 +81,38 @@ unit_tests:
       rows:
         - {order_id: 1, paid_amount: 50, payment_fee: 1, has_no_payment: false, _loaded_at: "2026-01-02 00:00:00"}
         - {order_id: 3, paid_amount: 0, payment_fee: 0, has_no_payment: true, _loaded_at: "2026-01-02 00:00:00"}
+
+  - name: test_fct_orders_incremental_on_empty_table
+    description: >
+      The table exists but is empty (e.g. after dbt run --empty in CI): max(_loaded_at) is
+      null, and the run must still pick up every order, not none.
+    model: fct_orders
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: this
+        format: sql
+        # the model reads only _loaded_at from this: one column, no rows
+        rows: |
+          select null::timestamp_ntz as _loaded_at from (select 1) where false
+      - input: ref('stg_delivery_center__orders')
+        rows:
+          - {order_id: 1, store_id: 10, channel_id: 20, order_amount: 100, _loaded_at: "2025-12-31 00:00:00"}
+          - {order_id: 2, store_id: 10, channel_id: 20, order_amount: 100, _loaded_at: "2026-01-02 00:00:00"}
+      - input: ref('stg_delivery_center__payments')
+        rows:
+          - {order_id: 1, _loaded_at: "2025-12-31 00:00:00"}
+      - input: ref('stg_delivery_center__deliveries')
+        rows:
+          - {order_id: 1, _loaded_at: "2025-12-31 00:00:00"}
+      - input: ref('int_payments_per_order')
+        rows:
+          - {order_id: 1, paid_amount: 100, _loaded_at: "2025-12-31 00:00:00"}
+      - input: ref('int_order_delivery')
+        rows:
+          - {order_id: 1, delivery_count: 1, _loaded_at: "2025-12-31 00:00:00"}
+    expect:
+      rows:
+        - {order_id: 1}
+        - {order_id: 2}

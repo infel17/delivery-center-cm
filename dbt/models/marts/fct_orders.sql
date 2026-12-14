@@ -27,8 +27,9 @@ with
 -- order date: an update (a new finished time) can arrive weeks after the order was created.
 -- The watermark is fct_orders._loaded_at: the latest load across all three sources.
 {% if is_incremental() %}
+    -- an empty table has no max: fall back to the distant past, so every order is picked up
     watermark as (
-        select max(_loaded_at) as max_loaded_at
+        select coalesce(max(_loaded_at), '1900-01-01'::timestamp_ntz) as max_loaded_at
         from {{ this }}
     ),
 
