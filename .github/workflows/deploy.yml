@@ -32,7 +32,6 @@ jobs:
     env:
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
-      DBT_PII_SALT: ${{ secrets.DBT_PII_SALT }}
 
     steps:
       - name: Check out the code

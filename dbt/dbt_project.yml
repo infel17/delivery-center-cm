@@ -35,6 +35,9 @@ vars:
   date_spine_start: "2020-12-31"
   date_spine_end: "2021-05-08"
 
+  # Where snowflake/10_masking.sql creates the masking policies (macro apply_masking_policies).
+  masking_policy_schema: admin.policies
+
 models:
   delivery_center:
     staging:

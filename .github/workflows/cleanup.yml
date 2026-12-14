@@ -21,7 +21,6 @@ jobs:
     env:
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
-      DBT_PII_SALT: ${{ secrets.DBT_PII_SALT }}
       CI_SCHEMA: ci_cleanup   # required by the profile; nothing is built in it
 
     steps:

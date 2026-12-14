@@ -124,7 +124,8 @@ erDiagram
 Natural keys throughout: one source system with stable integer ids and no SCD2, so a
 surrogate key would add nothing. `fct_orders` holds the order's facts (incremental
 `merge`); `fct_order_margin` holds the estimates and the metric, rebuilt every run.
-`dim_driver_pii` lives in its own schema, `PROD.PII`, readable by HR_ADMIN only.
+`dim_driver_pii` lives in its own schema, `PROD.PII`: REPORTER reads it with name, phone
+and CPF masked, HR_ADMIN sees real values (Snowflake masking policies, attached by dbt).
 
 ### Data flow
 
@@ -141,7 +142,7 @@ RAW                     append-only landing zone
     │  dbt: intermediate  fan-out fixes, grain decisions
     │  dbt: marts       fct_orders (accumulating snapshot), fct_order_margin + dimensions
     ▼
-PROD                    MARTS consumed live by Tableau as REPORTER; PII for HR_ADMIN only
+PROD                    MARTS consumed live by Tableau as REPORTER; PII masked unless HR_ADMIN
 ```
 
 ## Layers
@@ -187,7 +188,8 @@ copy .env.example .env          # then fill in
 # profiles.yml lives at ~/.dbt/profiles.yml and reads env vars — never in this repo
 
 # 3. Snowflake account setup (once)
-#    run snowflake/00_setup.sql as ACCOUNTADMIN
+#    run as ACCOUNTADMIN, in order: snowflake/00_setup.sql, 10_masking.sql,
+#    20_pii_hash.sql (paste a fresh random salt; it stays in Snowflake, never in the repo)
 
 # 4. Load data
 python ingestion/load_snapshot.py

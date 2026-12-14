@@ -3,7 +3,7 @@
 #
 # Logs in to Snowflake as the service user SVC_DBT (role TRANSFORMER) with its key pair.
 # Secrets (Settings -> Secrets and variables -> Actions):
-#   SNOWFLAKE_ACCOUNT, DBT_PRIVATE_KEY (the .p8 file), DBT_PRIVATE_KEY_PASSPHRASE, DBT_PII_SALT
+#   SNOWFLAKE_ACCOUNT, DBT_PRIVATE_KEY (the .p8 file), DBT_PRIVATE_KEY_PASSPHRASE
 
 name: CI
 
@@ -27,7 +27,6 @@ jobs:
     env:
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
-      DBT_PII_SALT: ${{ secrets.DBT_PII_SALT }}
       # One schema per PR in DEV: ci_pr_<n>, ci_pr_<n>_staging, ... (see generate_schema_name)
       CI_SCHEMA: ci_pr_${{ github.event.pull_request.number }}
 

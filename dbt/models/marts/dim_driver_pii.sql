@@ -1,8 +1,17 @@
-{{ config(schema='pii') }}
+{{
+    config(
+        schema='pii',
+        post_hook="{{ apply_masking_policies() }}",
+        grants={'select': ['reporter']} if target.name == 'prod' else {}
+    )
+}}
 
 -- One row per driver: SYNTHETIC personal data (Faker) for the governance demo [F3].
--- Built in its own schema, PII, not in MARTS: REPORTER reads everything in MARTS (future
--- grants), so a separate schema is what keeps this table to HR_ADMIN (snowflake/00_setup.sql).
+-- Built in its own schema, PII, not in MARTS: REPORTER gets every table in MARTS through
+-- future grants, which would expose this one before its masks are on.
+-- Here REPORTER gets SELECT from dbt (grants above), and dbt applies grants after the
+-- post-hook has attached the masking policies (snowflake/10_masking.sql): REPORTER sees
+-- name, phone and CPF masked, HR_ADMIN sees them as they are.
 -- Birth date is generalised to an age band; the email is already a salted hash; the PIX
 -- key never left RAW. No row for the unknown driver -1: there is no person behind it.
 

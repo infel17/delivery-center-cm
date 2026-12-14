@@ -10,7 +10,7 @@
 --   * one X-Small warehouse with a cost guard (WH_XS + resource monitor)
 --   * the databases RAW_SOURCE, RAW, DEV and PROD
 --   * the schema PROD.MARTS, the only one BI reads
---   * the schema PROD.PII (driver personal data), HR_ADMIN only
+--   * the schema PROD.PII (driver personal data): masked for REPORTER, real for HR_ADMIN
 --   * the roles LOADER, TRANSFORMER, REPORTER and HR_ADMIN, with least-privilege grants
 --   * two service users (SVC_LOADER, SVC_DBT) for key-pair authentication
 -- Masking policies come later, in 10_masking.sql.
@@ -148,9 +148,13 @@ grant select on all views     in schema prod.marts    to role reporter;
 grant select on future views  in schema prod.marts    to role reporter;
 
 -- PROD.PII: dim_driver_pii. Its own schema because REPORTER's future grants cover every
--- table in MARTS; here only HR_ADMIN is granted, so REPORTER gets "not authorized".
-create schema if not exists prod.pii comment = 'dbt: driver personal data, HR_ADMIN only';
+-- table in MARTS, and would let it read a new table before its masks are on. Here REPORTER
+-- gets only USAGE; dbt grants it SELECT on the table after attaching the masking policies
+-- (10_masking.sql). HR_ADMIN reads everything, unmasked.
+create schema if not exists prod.pii comment = 'dbt: driver personal data, masked for REPORTER';
+alter schema prod.pii set comment = 'dbt: driver personal data, masked for REPORTER';
 grant ownership on schema prod.pii to role transformer copy current grants;
+grant usage  on schema prod.pii                     to role reporter;
 grant usage  on schema prod.pii                     to role hr_admin;
 grant select on all tables    in schema prod.pii    to role hr_admin;
 grant select on future tables in schema prod.pii    to role hr_admin;
