@@ -47,6 +47,8 @@ models:
         description: True when a PAID payment of the order had no fee in the source (set to 0) [M5].
         data_tests:
           - not_null
+      - name: _loaded_at
+        description: Latest load of any of the order's payments; part of the fct_orders watermark.
 
   - name: int_order_delivery
     description: >
@@ -81,6 +83,8 @@ models:
         description: Distinct known drivers on DELIVERED trips; all of them were paid [B3].
       - name: delivery_distance_meters
         description: Store to customer distance, meters. The same on every trip of an order, so taken once, never summed [B3].
+      - name: _loaded_at
+        description: Latest load of any of the order's trips; part of the fct_orders watermark.
 
   - name: int_driver_daily_deliveries
     description: >
@@ -108,3 +112,50 @@ models:
         description: DELIVERED trips that day.
       - name: order_count
         description: Distinct orders delivered that day.
+
+  - name: int_delivery_cost_estimates
+    description: >
+      Estimated delivery cost per hub and 1-km distance band (0..10, 10 = 10 km or more),
+      used to fill the cost of delivered orders where the source left it empty [D4, M3].
+      Median cost of orders with a known cost in the same hub and band; fewer than 30 such
+      orders -> the city's median for the band, then the overall median. Trips over 50 km
+      are left out of the medians [R2]. One row for every hub x band.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['hub_id', 'distance_band_km']
+    columns:
+      - name: hub_id
+        description: FK to hubs.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__hubs')
+                field: hub_id
+      - name: distance_band_km
+        description: Whole kilometres of the trip distance, capped at 10.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 10
+      - name: estimated_delivery_cost
+        description: Median delivery cost, BRL, at the level in estimate_level.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: estimate_level
+        description: "Where the estimate comes from: hub, city or overall."
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['hub', 'city', 'overall']
+      - name: hub_order_count
+        description: Orders with a known cost in this hub and band.
+      - name: overall_median_delivery_cost
+        description: Overall median, BRL; used for orders with no distance (no band).

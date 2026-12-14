@@ -43,9 +43,11 @@ covers only 7% of the gap.
 
 **Decision:**
 ```
-contribution_margin = take_rate × order_amount + delivery_fee − delivery_cost − payment_fee
+margin_before_commission = delivery_fee − delivery_cost − payment_fee − voucher_dc   (dbt)
+contribution_margin      = take_rate × order_amount + margin_before_commission  (Tableau)
 ```
-`take_rate` is a dbt `var`, documented as an assumption, not a fact.
+dbt stores only `margin_before_commission`. `take_rate` is a Tableau parameter,
+documented as an assumption, not a fact.
 
 **Business question:** *what minimum take rate makes orders break even, and where is
 it highest?*
@@ -91,12 +93,13 @@ rule in staging or intermediate. **Low** = clean up or document.
 |---|---|---|---|---|
 | T1 | **`order_moment_delivered` is almost always empty** | 94.7% null, even for FINISHED orders (filled for 18% of own-channel orders, 4% of marketplace orders) | High | It and `finished` are different events. `delivered` = the driver confirms the handover. `finished` = the order is closed in the system: a median of 54 minutes after `delivered`, but 23+ hours later for 10% of orders. Use `created → delivering` (time to dispatch) as the reliable operations measure. Use `finished` as the end of the lifecycle, and flag cycles > 24 h. |
 | T2 | **Skipped stages**: a later timestamp is filled while an earlier one is empty | e.g. 52,556 finished orders without `in_expedition`, 28,139 without `collected` | Medium | Durations are null when either end is missing (never treated as 0). Accumulating snapshot: each milestone is nullable. |
-| T3 | **Out-of-order timestamps** | ready < accepted: 2,963 (0.86%); in_expedition < collected: 881; finished < created: 144 | Medium | Keep the raw values. Compute durations only when they're ≥ 0; otherwise null + `has_timestamp_anomaly` flag. |
+| T3 | **Out-of-order timestamps** | ready < accepted: 2,963 (0.86%); in_expedition < collected: 881; finished < created: 144 | Medium | Keep the raw values. Compute durations only when they're ≥ 0; otherwise null + `has_out_of_order_timestamps` flag. |
 | T4 | **Canceled orders that look delivered** | 2,204 canceled orders have a DELIVERED delivery; 1,362 of them have a `finished` timestamp | Medium | Trust `order_status` (the business status) and exclude them from margin. Count them in a data-quality test (warn). |
 | T5 | Created-date part columns disagree with `order_moment_created` | day: 2, hour: 3 | Low | Drop the part columns and derive them from the timestamp (single source of truth). |
 | T6 | Timestamps are text in the US 12-hour format `1/1/2021 12:01:36 AM` | all rows; 0 parse failures | Low | `to_timestamp_ntz(col, 'MM/DD/YYYY HH12:MI:SS AM')` in staging. No timezone is given. The hourly pattern shows they are UTC (T8): convert to UTC−3 in staging. |
 | T7 | Events run past the data window | created ends 2021-04-30; finished goes to 2021-05-07 | Low | Expected (late-arriving updates). This is exactly what the incremental lookback has to catch. |
 | T8 | **Timestamps are UTC, not local time** | read as local, lunch peaks at 15:00 and dinner at 22-23:00, and 9% of orders fall at 0-2 AM; read as UTC−3, the peaks are 12:00 and 19-20:00 and activity follows mall hours | High | Convert with `convert_timezone('UTC', 'America/Sao_Paulo', ts)` in staging. Order day, hour and month are local (C3, C6). The local data window is 2020-12-31 21:00 to 2021-04-30 21:00. |
+| T9 | **A few stores don't record some lifecycle stages** | Finished orders: `collected` and `in_expedition` null in 100% of store 978 (3,774 orders) and store 912 (2,093), 86% of store 1029 (3,316); `in_expedition` and `ready` null in 87-100% of store 377 (620). Hub ELIXIR SHOPPING and channel LONDON PLACE look high only because stores 978 and 1029 are almost all of their orders: one store-level effect, not three. These stores explain 31% of the null `collected`; the other 69% is spread over many stores | Low | Store-level: these stores don't record the stage. Keep timestamps null (no imputation), so a duration is null when one end is missing. The margin metric uses no lifecycle timestamps, so it is unaffected. A per-store operations ranking must exclude stages a store doesn't record. Evidence: `docs/profiling/null_patterns.py`. |
 
 ### Pre-computed duration metrics (`order_metric_*`)
 
@@ -111,9 +114,9 @@ rule in staging or intermediate. **Low** = clean up or document.
 
 | # | Issue | Size | Severity | Handling |
 |---|---|---|---|---|
-| M1 | **Extreme order amounts** that look like test orders | max 1,788,306.11 (canceled); 100,000.11 / 25,000 / 20,000 finished with a fee of 0; 63 orders > 5,000 | High | `is_amount_outlier` flag (e.g. > 5,000) and exclusion from the headline metric. Document the threshold. |
+| M1 | **Extreme order amounts** that look like test orders | max 1,788,306.11 (canceled); 100,000.11 / 25,000 / 20,000 finished with a fee of 0; 63 orders > 5,000 | High | `is_amount_outlier` flag (> 3,382.66, the log-scale IQR far-out fence, D1) and exclusion from the headline metric. |
 | M2 | Payments add up to `order_amount + delivery_fee` | 97.07% match within 0.01 | Info | Confirms the customer pays both to the platform. A reconciliation test with a tolerance; investigate the 3%. |
-| M3 | `order_delivery_cost` null | 7,205 (finished: 1.7%). Of the 6,000 finished: 2,653 have no delivery (cost 0 is right), 3,347 have a delivery (truly missing) | Medium | Don't treat null as 0 silently. Exclude the order from the margin, or impute with the hub median, and flag it. Decide together with the metric. |
+| M3 | `order_delivery_cost` null | 7,205 (finished: 1.7%). Of the 6,000 finished: 2,653 have no delivery (cost 0 is right), 3,347 have a delivery (truly missing) | Medium | No delivered trip → 0. Delivered trip → impute the median cost of the same hub and 1-km distance band, flag `is_delivery_cost_imputed` (D4). Not random: 45% of the delivered ones are in 3 stores, 70% have no driver (T9). |
 | M4 | Delivery fee = 0 | 35.6% of finished orders (GOOD stores: 62%) | Info | Real business behaviour (free delivery). For GOOD stores the free share rises with order size: 41% at 50–75 BRL, ~76% above 150, which suggests a soft "free above ~100 BRL" rule. For FOOD it falls with size, which suggests promotions. It depends on the channel (CHOCO PLACE 90% free) and is mostly not a store policy: only 8% of free orders come from always-free stores. It's the main driver of negative delivery margin, which makes it a good insight for the dashboard. |
 | M5 | `payment_fee` null | 175 | Low | Treat as 0 (vouchers and benefits have 0 fee) and flag it. |
 | M6 | Payment status other than PAID | CHARGEBACK 438, AWAITING 15 | Low | Count only PAID toward revenue. Expose chargebacks as their own measure. |
@@ -127,7 +130,7 @@ rule in staging or intermediate. **Low** = clean up or document.
 
 | # | Issue | Size | Severity | Handling |
 |---|---|---|---|---|
-| R1 | Deliveries with no driver | 15,886 (4.2%), of which 8,601 are DELIVERED | Medium | `-1` unknown-driver member in `dim_driver`. A `not_null` test with severity *warn* rather than error. |
+| R1 | Deliveries with no driver | 15,886 (4.2%), of which 8,601 are DELIVERED. All 7,253 CANCELLED trips have no driver (canceled before assignment); the delivered ones are over-represented in stores 978 and 1029 (~1/3 of their trips) | Medium | `-1` unknown-driver member in `dim_driver`. A `not_null` test with severity *warn* rather than error. |
 | R2 | Impossible distances | max 7,251 km; 509 deliveries > 50 km (437 of them > 1,000 km, only ~10 at 50-100 km); 11 deliveries of 0 m; 73 null | Medium | Flag > 50 km as an outlier. Don't feed them into per-km metrics. |
 | R3 | Drivers who never deliver | 241 of 4,824 | Info | Fine for a dimension. |
 | R4 | Status `DELIVERING` left open | 223 deliveries | Low | In-flight or abandoned. Accepted value. |
@@ -156,16 +159,18 @@ rule in staging or intermediate. **Low** = clean up or document.
 - **Intermediate:**
   - roll payments up per order, PAID only (G1, M6)
   - choose the primary driver and count deliveries per order (G2)
-- **`fct_orders`:**
+- **`fct_orders`** (incremental, facts only):
   - recompute durations from the timestamps (D1–D3)
-  - add flags `is_amount_outlier`, `has_timestamp_anomaly`, `is_missing_delivery_cost`
-    and `is_canceled_but_delivered` (M1, T3, M3, T4)
+  - add flags `has_out_of_order_timestamps` and `is_canceled_but_delivered` (T3, T4)
+- **`fct_order_margin`** (rebuilt every run, built on `fct_orders`):
+  - impute the missing delivery cost, flag `is_delivery_cost_imputed` (M3, D4)
+  - `margin_before_commission`, flag `is_amount_outlier` (M1)
   - the headline metric excludes flagged rows, and the rows stay in the table
 - **Tests:**
   - payment reconciliation with a tolerance (M2)
   - accepted values for the statuses
   - `relationships` tests for every foreign key (all 0 orphans today, so they guard regressions)
   - warn-level tests for the known gaps (G3, R1, T4)
-- **Metric:** `take_rate` dbt var; break-even computed as `sum / sum` at the level shown
+- **Metric:** `take_rate` Tableau parameter; break-even computed as `sum / sum` at the level shown
   (an average of per-order ratios gives 66%, which is wrong). Store-level views need a
   minimum order count: 420 of 880 stores have fewer than 30 finished orders.

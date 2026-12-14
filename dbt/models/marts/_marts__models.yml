@@ -1,0 +1,168 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: >
+      One row per order: what happened to the order, cleaned, with no business
+      estimates. Incremental accumulating snapshot: merged on order_id, so a later batch
+      that brings an order's next stages (e.g. order_moment_finished), payments or trips
+      updates the row in place. The margin is in fct_order_margin.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: store_id
+        description: FK to stores.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__stores')
+                field: store_id
+      - name: channel_id
+        description: FK to channels.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_delivery_center__channels')
+                field: channel_id
+      - name: driver_id
+        description: Driver of the last delivered trip with a known driver; -1 = unknown or no trip [B4, B5].
+        data_tests:
+          - not_null
+      - name: order_date
+        description: Local (Brazil, UTC-3) day the order was created [C6].
+        data_tests:
+          - not_null
+      - name: order_status
+        description: FINISHED or CANCELED; final, the source has no time of change [C1].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FINISHED', 'CANCELED']
+      - name: minutes_to_accept
+        description: created -> accepted. Null if a stage is missing or out of order [D3, T9].
+      - name: minutes_to_ready
+        description: accepted -> ready. Null if a stage is missing or out of order.
+      - name: minutes_to_dispatch
+        description: created -> delivering, the main operations measure [C4]. Null if missing.
+      - name: minutes_to_finish
+        description: created -> finished. Null if missing or out of order.
+      - name: order_amount
+        description: Order value (GMV), BRL.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: order_delivery_fee
+        description: Delivery fee the customer paid, BRL; Delivery Center revenue [K1].
+      - name: order_delivery_cost
+        description: Paid to the driver, BRL, as in the source; null = not filled. Imputed in fct_order_margin [D4].
+      - name: payment_fee
+        description: Processing fees on PAID payments, BRL, paid by Delivery Center [K1].
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: voucher_dc_amount
+        description: "Prepaid Delivery Center credit used on the order, BRL: a cost [K2]."
+      - name: is_closed
+        description: CANCELED, or has a finished time. Open orders are still in flight.
+        data_tests:
+          - not_null
+      - name: has_out_of_order_timestamps
+        description: A lifecycle stage is earlier than the one before it [D3, T3].
+        data_tests:
+          - not_null
+      - name: is_canceled_but_delivered
+        description: CANCELED but has a delivered trip [T4].
+        data_tests:
+          - not_null
+      - name: has_no_payment
+        description: No payment row at all [G3].
+        data_tests:
+          - not_null
+      - name: has_missing_payment_fee
+        description: A PAID payment had no fee in the source (counted as 0) [M5].
+        data_tests:
+          - not_null
+      - name: _loaded_at
+        description: >
+          The order's latest load across orders, payments and delivery trips; the
+          incremental watermark. A late payment or trip moves it and rebuilds the order.
+        data_tests:
+          - not_null
+
+  - name: fct_order_margin
+    description: >
+      One row per order: the margin Delivery Center makes or loses on it, built on
+      fct_orders and rebuilt every run, so the delivery cost estimates and the metric
+      definition are always current. margin_before_commission = delivery fee - delivery
+      cost - payment fee - voucher_dc [K1, K2]. The commission (take rate x order_amount)
+      is not in the data and is applied in Tableau as a parameter [A4]. Break-even take
+      rate = -sum(margin_before_commission) / sum(order_amount), always as a ratio of sums.
+      Every order stays in the table; is_in_headline_metric marks the ones the main
+      number counts [D6].
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('fct_orders')
+    columns:
+      - name: order_id
+        description: Primary key; the same orders as fct_orders.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: store_id
+        description: FK to stores; copied from fct_orders for cuts without a join.
+      - name: channel_id
+        description: FK to channels; copied from fct_orders.
+      - name: driver_id
+        description: Copied from fct_orders; -1 = unknown or no trip [B5].
+      - name: order_date
+        description: Local day the order was created [C6].
+      - name: order_status
+        description: FINISHED or CANCELED.
+      - name: order_amount
+        description: Order value (GMV), BRL; the base of the take rate.
+      - name: order_delivery_fee
+        description: Delivery fee the customer paid, BRL; Delivery Center revenue [K1].
+      - name: delivery_cost
+        description: >
+          Paid to the driver, BRL. No delivered trip -> 0. Delivered but empty in the
+          source -> median of the same hub and distance band (is_delivery_cost_imputed) [D4, M3].
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: payment_fee
+        description: Processing fees on PAID payments, BRL [K1].
+      - name: voucher_dc_amount
+        description: "Prepaid Delivery Center credit used on the order, BRL: a cost [K2]."
+      - name: margin_before_commission
+        description: delivery fee - delivery cost - payment fee - voucher_dc, BRL.
+        data_tests:
+          - not_null
+      - name: is_amount_outlier
+        description: order_amount above var order_amount_outlier_threshold (log-IQR far-out fence, 3382.66) [D1].
+        data_tests:
+          - not_null
+      - name: is_delivery_cost_imputed
+        description: delivery_cost is an estimate, not from the source [D4].
+        data_tests:
+          - not_null
+      - name: is_in_headline_metric
+        description: Counted by the main number - FINISHED, closed and not an amount outlier [D6].
+        data_tests:
+          - not_null

@@ -13,6 +13,13 @@ clean-targets: ["target", "dbt_packages"]
 flags:
   send_anonymous_usage_stats: false
 
+vars:
+  # Far-out fence (Q3 + 3 x IQR) of ln(order_amount + 1) over all FINISHED orders of the
+  # full snapshot (352,020), computed 2026-12-14: 108 orders above it [D1, M1].
+  # Fixed, not recomputed per run: the headline metric must not move with each new batch.
+  # See analyses/order_amount_outlier_threshold.sql.
+  order_amount_outlier_threshold: 3382.66
+
 models:
   delivery_center:
     staging:

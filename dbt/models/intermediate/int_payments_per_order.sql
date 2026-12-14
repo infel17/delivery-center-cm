@@ -29,7 +29,10 @@ per_order as (
 
         -- flags
         coalesce(boolor_agg(payment_status = 'PAID' and is_missing_payment_fee), false)
-            as has_missing_payment_fee
+            as has_missing_payment_fee,
+
+        -- audit: the latest load of any of the order's payments; fct_orders' watermark
+        max(_loaded_at) as _loaded_at
     from payments
     group by order_id
 )

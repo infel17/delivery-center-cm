@@ -9,6 +9,7 @@
 --   * a security database for policies (ADMIN)
 --   * one X-Small warehouse with a cost guard (WH_XS + resource monitor)
 --   * the databases RAW_SOURCE, RAW, DEV and PROD
+--   * the schema PROD.MARTS, the only one BI reads
 --   * the roles LOADER, TRANSFORMER, REPORTER and HR_ADMIN, with least-privilege grants
 --   * two service users (SVC_LOADER, SVC_DBT) for key-pair authentication
 -- Masking policies come later, in 10_masking.sql.
@@ -121,14 +122,29 @@ grant select on future tables in schema raw.delivery_center    to role transform
 grant usage, create schema on database dev  to role transformer;
 grant usage, create schema on database prod to role transformer;
 
--- REPORTER: reads everything in PROD, including schemas and tables dbt creates later.
+-- PROD.MARTS: created here, not by dbt, so REPORTER can be granted on it before the first
+-- dbt run. TRANSFORMER owns it, so dbt builds in it as it does in the schemas it creates.
+create schema if not exists prod.marts comment = 'dbt marts: the only schema BI reads';
+grant ownership on schema prod.marts to role transformer copy current grants;
+
+-- Migration: earlier versions of this script granted REPORTER all of PROD. Revoke that
+-- first (no-ops on a fresh account); the grants below then give back only PROD.MARTS.
+-- Future grants must be revoked at the level they were made.
+revoke usage  on future schemas in database prod from role reporter;
+revoke select on future tables  in database prod from role reporter;
+revoke select on future views   in database prod from role reporter;
+revoke usage  on all schemas    in database prod from role reporter;
+revoke select on all tables     in database prod from role reporter;
+revoke select on all views      in database prod from role reporter;
+
+-- REPORTER: reads PROD.MARTS only, including tables and views dbt creates there later.
+-- STAGING and INTERMEDIATE are build steps, not products: BI never reads them.
 grant usage  on database prod                         to role reporter;
-grant usage  on all schemas    in database prod       to role reporter;
-grant usage  on future schemas in database prod       to role reporter;
-grant select on all tables     in database prod       to role reporter;
-grant select on future tables  in database prod       to role reporter;
-grant select on all views      in database prod       to role reporter;
-grant select on future views   in database prod       to role reporter;
+grant usage  on schema prod.marts                     to role reporter;
+grant select on all tables    in schema prod.marts    to role reporter;
+grant select on future tables in schema prod.marts    to role reporter;
+grant select on all views     in schema prod.marts    to role reporter;
+grant select on future views  in schema prod.marts    to role reporter;
 
 -- Me: every project role, so I can work and test as each of them
 -- (e.g. compare REPORTER and HR_ADMIN when checking masking).
