@@ -136,7 +136,7 @@ models:
               arguments:
                 values: ['FINISHED', 'CANCELED']
       - name: order_amount
-        description: Product value, BRL. Values > 5,000 are test orders, flagged downstream [M1, D1].
+        description: Product value, BRL. Values above var order_amount_outlier_threshold (3,382.66) are flagged downstream [M1, D1].
         data_tests:
           - not_null
           - dbt_utils.accepted_range:
@@ -175,7 +175,7 @@ models:
       - name: order_moment_finished
         description: Order closed in the system, local time; not the handover to the customer [C4].
       - name: order_metric_expedition_speed_time
-        description: Source duration in minutes; column name typo fixed (expediton) [D4]. Not used [C5].
+        description: Source duration in minutes; column name typo fixed (expediton) [P4]. Not used [C5].
 
   - name: stg_delivery_center__stores
     description: >
@@ -279,7 +279,8 @@ models:
     description: >
       One row per driver: SYNTHETIC personal data (Faker, fixed seed) for the governance
       demo [F3]. Email is hashed with a salt; the PIX key is dropped. Name, phone, CPF and
-      birth date pass through to dim_driver_pii, readable only by HR_ADMIN.
+      birth date pass through to dim_driver_pii, masked there unless HR_ADMIN. Ephemeral:
+      inlined into dim_driver_pii, so no view outside it holds the unmasked values.
     config:
       meta:
         contains_pii: true

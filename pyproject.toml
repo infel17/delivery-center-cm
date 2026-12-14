@@ -1,0 +1,16 @@
+# Tool config only: this repo is not a Python package.
+
+[tool.ruff]
+line-length = 120          # same as SQLFluff's max_line_length
+target-version = "py313"   # the version CI runs
+
+[tool.ruff.lint]
+# pycodestyle, pyflakes, isort, bugbear, pyupgrade, simplify
+select = ["E", "W", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["utils", "load_batch"]   # ingestion/ modules, imported by name
+
+[tool.pytest.ini_options]
+testpaths = ["ingestion/tests"]
+pythonpath = ["ingestion"]      # the scripts import `utils.snowflake_conn` from there

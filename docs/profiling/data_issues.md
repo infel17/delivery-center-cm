@@ -77,6 +77,9 @@ it highest?*
 Severity: **High** = changes model design or metric results. **Medium** = needs a
 rule in staging or intermediate. **Low** = clean up or document.
 
+IDs here (G, T, P, M, R, S) never reuse a letter of [data_assumptions.md](../data_assumptions.md)
+(K, A, B, C, D, E, F), so a bracketed ID in the code points to exactly one row.
+
 ### Grain and relationships
 
 | # | Issue | Size | Severity | Handling |
@@ -105,10 +108,10 @@ rule in staging or intermediate. **Low** = clean up or document.
 
 | # | Issue | Size | Severity | Handling |
 |---|---|---|---|---|
-| D1 | Negative durations | paused_time: 176 (min −2,728), transit_time: 206 | Medium | Don't trust them. Recompute durations from the timestamps in dbt. |
-| D2 | Absurd maxima | cycle_time max 154,277 min (107 days); p99 is 2,710 min | Medium | Flag cycles > 24 h as outliers instead of deleting them. |
-| D3 | `cycle_time` doesn't always match finished − created | 94.6% agree within 1 minute | Low | Another reason to recompute. A test can compare the two. |
-| D4 | Typo in a column name: `order_metric_expediton_speed_time` | — | Low | Rename in staging. |
+| P1 | Negative durations | paused_time: 176 (min −2,728), transit_time: 206 | Medium | Don't trust them. Recompute durations from the timestamps in dbt. |
+| P2 | Absurd maxima | cycle_time max 154,277 min (107 days); p99 is 2,710 min | Medium | Flag cycles > 24 h as outliers instead of deleting them. |
+| P3 | `cycle_time` doesn't always match finished − created | 94.6% agree within 1 minute | Low | Another reason to recompute. A test can compare the two. |
+| P4 | Typo in a column name: `order_metric_expediton_speed_time` | — | Low | Rename in staging. |
 
 ### Money
 
@@ -154,13 +157,13 @@ rule in staging or intermediate. **Low** = clean up or document.
 ## What this means for the build
 
 - **Loader (Day 2):** set the Latin-1 encoding for stores and hubs (S1).
-- **Staging:** parse timestamps (T6), trim names (S2), rename the typo (D4), drop the
+- **Staging:** parse timestamps (T6), trim names (S2), rename the typo (P4), drop the
   redundant keys and date-part columns (G5, T5). Hashing driver PII still applies.
 - **Intermediate:**
   - roll payments up per order, PAID only (G1, M6)
   - choose the primary driver and count deliveries per order (G2)
 - **`fct_orders`** (incremental, facts only):
-  - recompute durations from the timestamps (D1–D3)
+  - recompute durations from the timestamps (P1–P3)
   - add flags `has_out_of_order_timestamps` and `is_canceled_but_delivered` (T3, T4)
 - **`fct_order_margin`** (rebuilt every run, built on `fct_orders`):
   - impute the missing delivery cost, flag `is_delivery_cost_imputed` (M3, D4)

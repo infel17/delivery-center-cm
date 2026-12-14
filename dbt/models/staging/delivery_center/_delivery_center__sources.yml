@@ -77,7 +77,8 @@ sources:
           - name: order_amount
             description: >
               Value of the products, BRL, excluding the delivery fee. Median 71.60. Contains
-              test-like outliers up to 1,788,306.11; > 5,000 is flagged [M1, D1].
+              test-like outliers up to 1,788,306.11; above var order_amount_outlier_threshold
+              (3,382.66) is flagged [M1, D1].
           - name: order_delivery_fee
             description: >
               Delivery fee paid by the customer to Delivery Center [A2]. 0 on 35.6% of
@@ -120,21 +121,21 @@ sources:
               Order closed in the system, not the handover [C4]. End of the lifecycle; runs
               up to 2021-05-07, past the data window (late updates) [T7].
           - name: order_metric_collected_time
-            description: Source-computed ready → collected, minutes. Has negative values; not used [C5, D1].
+            description: Source-computed ready → collected, minutes. Has negative values; not used [C5, P1].
           - name: order_metric_paused_time
-            description: Source-computed in_expedition → delivering (waiting for a courier), minutes. Min -2,728; not used [C5, D1].
+            description: Source-computed in_expedition → delivering (waiting for a courier), minutes. Min -2,728; not used [C5, P1].
           - name: order_metric_production_time
             description: Source-computed created → ready (store accepts and prepares), minutes. Not used [C5].
           - name: order_metric_walking_time
             description: Source-computed ready → in_expedition (walk through the mall), minutes. Has negative values; not used [C5].
           - name: order_metric_expediton_speed_time
-            description: Source-computed ready → delivering, minutes. Column name has a typo ("expediton"), renamed in staging [D4]. Not used [C5].
+            description: Source-computed ready → delivering, minutes. Column name has a typo ("expediton"), renamed in staging [P4]. Not used [C5].
           - name: order_metric_transit_time
-            description: Source-computed delivering → finished, minutes. 206 negative values; not used [C5, D1].
+            description: Source-computed delivering → finished, minutes. 206 negative values; not used [C5, P1].
           - name: order_metric_cycle_time
             description: >
               Source-computed created → finished, minutes. Matches the timestamps within
-              1 minute on only 94.6% of rows; max 107 days [D2, D3]. Not used [C5].
+              1 minute on only 94.6% of rows; max 107 days [P2, P3]. Not used [C5].
           - name: _loaded_at
             description: When the loader wrote the row into RAW (UTC, timestamp_ntz). Used for freshness and the incremental lookback.
           - name: _batch_id

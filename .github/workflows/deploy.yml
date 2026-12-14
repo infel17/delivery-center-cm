@@ -37,46 +37,16 @@ jobs:
       - name: Check out the code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-          cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
       # Target prod: generate_schema_name then uses the custom schema as is (MARTS, PII,
       # STAGING...) instead of prefixing it, so the marts land in PROD.MARTS.
-      - name: Write the Snowflake key and the dbt profile
-        env:
-          DBT_PRIVATE_KEY: ${{ secrets.DBT_PRIVATE_KEY }}
-        run: |
-          mkdir -p ~/.dbt ~/.snowflake
-          printf '%s\n' "$DBT_PRIVATE_KEY" > ~/.snowflake/svc_dbt.p8
-          chmod 600 ~/.snowflake/svc_dbt.p8
-          echo "DBT_PRIVATE_KEY_PATH=$HOME/.snowflake/svc_dbt.p8" >> "$GITHUB_ENV"
-          cat > ~/.dbt/profiles.yml <<'EOF'
-          delivery_center:
-            target: prod
-            outputs:
-              prod:
-                type: snowflake
-                account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
-                user: svc_dbt
-                private_key_path: "{{ env_var('DBT_PRIVATE_KEY_PATH') }}"
-                private_key_passphrase: "{{ env_var('DBT_PRIVATE_KEY_PASSPHRASE') }}"
-                role: transformer
-                warehouse: wh_xs
-                database: prod
-                schema: marts
-                threads: 4
-                query_tag: dbt_prod
-          EOF
-
-      - name: Install dbt packages
-        working-directory: dbt
-        run: dbt deps
+      - name: Set up dbt
+        uses: ./.github/actions/dbt-setup
+        with:
+          private-key: ${{ secrets.DBT_PRIVATE_KEY }}
+          target: prod
+          database: prod
+          schema: marts
+          query-tag: dbt_prod
 
       # Reports how old RAW is. It doesn't stop the deploy: batches are loaded by hand in
       # this project, so stale RAW means "nobody ran the loader", not a broken pipeline.

@@ -12,6 +12,12 @@ repos:
       - id: no-commit-to-branch
         args: [--branch, main]
 
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff-check      # config in pyproject.toml
+        files: ^ingestion/.*\.py$
+
   - repo: https://github.com/sqlfluff/sqlfluff
     rev: 4.6.0
     hooks:

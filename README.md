@@ -14,7 +14,9 @@ policies, shipped through GitHub Actions, and surfaced in Tableau.
    each with evidence and a size. The sizes assume customers and stores behave the same
    after a change, so they are upper bounds to be tested, not optimized prices.
 
-> Status: in progress — ingestion and dbt staging.
+> Status: ingestion, dbt (staging, intermediate, marts), governance (roles, masking,
+> PII hashing) and CI/CD are done and run in PROD. Next: the Tableau dashboard and the
+> answers to the business questions.
 
 ---
 
@@ -157,7 +159,7 @@ PROD                    MARTS consumed live by Tableau as REPORTER; PII masked u
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every pull request into `main` | SQLFluff, then `dbt build` (unit and data tests included) in a throwaway `DEV.CI_PR_<n>` schema, dropped at the end. Required to merge. |
+| `ci.yml` | every pull request into `main` | SQLFluff, then `dbt build` (unit and data tests, model contracts) in a throwaway `DEV.CI_PR_<n>` schema, dropped at the end. Required to merge. A second job runs ruff and pytest on the Python loader. |
 | `deploy.yml` | every merge into `main` | `dbt source freshness`, then `dbt build --target prod` into `PROD.MARTS` and `PROD.PII`. One deploy at a time. |
 | `cleanup.yml` | nightly | drops `CI_*` schemas in `DEV` older than 24 hours that a killed run left behind. |
 
@@ -167,7 +169,7 @@ Nobody runs dbt against `PROD` by hand: what is in `main` is what is in producti
 
 ```
 snowflake/      account setup: roles, warehouse, databases, grants, masking policies
-ingestion/      Python loaders + synthetic driver PII generator
+ingestion/      Python loaders + synthetic driver PII generator; tests in ingestion/tests
 dbt/            the dbt Core project (models, macros, tests, snapshots)
 .github/        CI on pull request, deploy on merge to main
 docs/           screenshots and profiling output
@@ -200,6 +202,11 @@ python ingestion/load_batch.py --until 2021-03-31
 cd dbt
 dbt deps
 dbt build --target dev
+
+# 6. Python checks (also run in CI)
+cd ..
+ruff check ingestion
+pytest
 ```
 
 ## Demo plan

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import numbers
+from itertools import pairwise
 from pathlib import Path
 
 import pandas as pd
@@ -284,7 +285,7 @@ def timestamps(r: Report, orders: pd.DataFrame) -> pd.DataFrame:
     r.h(3, "Out-of-order timestamps")
     r.p("Rows where a later stage is earlier than the stage before it (both non-null).")
     rows = []
-    for a, b in zip(LIFECYCLE, LIFECYCLE[1:]):
+    for a, b in pairwise(LIFECYCLE):
         x, y = parsed[f"order_moment_{a}"], parsed[f"order_moment_{b}"]
         both = x.notna() & y.notna()
         bad = both & (y < x)
