@@ -1,0 +1,121 @@
+version: 2
+
+# Unit tests check the logic on hand-made rows, not the real data: the business rules with
+# branches, where a wrong result would still look plausible and pass every data test.
+
+unit_tests:
+  - name: test_int_order_delivery_primary_driver_and_counts
+    description: >
+      The order's driver is the driver of its last DELIVERED trip that has a driver [B4];
+      no such trip -> the unknown driver -1 [B5, R1]. Only delivered trips count as
+      delivered and toward driver_count [B3]; the distance is taken once, never summed.
+      1 two delivered trips, two drivers -> the later trip's driver, both counted;
+      2 the last delivered trip has no driver, a later trip is CANCELLED -> the earlier
+        delivered driver, the canceled driver not counted;
+      3 only a canceled trip -> -1, nothing delivered;
+      4 delivered, but no driver -> -1, no driver counted.
+    model: int_order_delivery
+    given:
+      - input: ref('stg_delivery_center__deliveries')
+        rows:
+          - {delivery_id: 101, order_id: 1, driver_id: 10, delivery_distance_meters: 2000, delivery_status: DELIVERED, _loaded_at: "2026-01-01 00:00:00"}
+          - {delivery_id: 102, order_id: 1, driver_id: 11, delivery_distance_meters: 2000, delivery_status: DELIVERED, _loaded_at: "2026-01-02 00:00:00"}
+          - {delivery_id: 200, order_id: 2, driver_id: 12, delivery_distance_meters: 3000, delivery_status: DELIVERED, _loaded_at: "2026-01-01 00:00:00"}
+          - {delivery_id: 201, order_id: 2, driver_id: null, delivery_distance_meters: 3000, delivery_status: DELIVERED, _loaded_at: "2026-01-01 00:00:00"}
+          - {delivery_id: 202, order_id: 2, driver_id: 13, delivery_distance_meters: 3000, delivery_status: CANCELLED, _loaded_at: "2026-01-01 00:00:00"}
+          - {delivery_id: 300, order_id: 3, driver_id: 14, delivery_distance_meters: null, delivery_status: CANCELLED, _loaded_at: "2026-01-01 00:00:00"}
+          - {delivery_id: 400, order_id: 4, driver_id: null, delivery_distance_meters: 1500, delivery_status: DELIVERED, _loaded_at: "2026-01-01 00:00:00"}
+    expect:
+      rows:
+        # _loaded_at: the latest of the order's trips (the fct_orders watermark)
+        - {order_id: 1, primary_driver_id: 11, delivery_count: 2, delivered_trip_count: 2, driver_count: 2, delivery_distance_meters: 2000, _loaded_at: "2026-01-02 00:00:00"}
+        - {order_id: 2, primary_driver_id: 12, delivery_count: 3, delivered_trip_count: 2, driver_count: 1, delivery_distance_meters: 3000, _loaded_at: "2026-01-01 00:00:00"}
+        - {order_id: 3, primary_driver_id: -1, delivery_count: 1, delivered_trip_count: 0, driver_count: 0, delivery_distance_meters: null, _loaded_at: "2026-01-01 00:00:00"}
+        - {order_id: 4, primary_driver_id: -1, delivery_count: 1, delivered_trip_count: 1, driver_count: 0, delivery_distance_meters: 1500, _loaded_at: "2026-01-01 00:00:00"}
+
+  - name: test_int_delivery_cost_estimates_fallback_levels
+    description: >
+      The estimate for a hub and 1-km band is the hub's median when the hub has enough
+      orders there, else the city's median for the band, else the overall median [D4, M3].
+      Bands stop at 10 (10 km or more). Orders with no delivered trip or a distance above
+      50 km are not used [R2]. Minimum orders overridden to 2 to keep the rows few.
+      Known costs used: hub 1 (CURITIBA) 6, 8 in band 2 and 20, 30 in band 10; hub 2
+      (CURITIBA) 10 in band 2 -> overall median 10.
+      hub 1 band 2: 2 orders -> hub median 7; band 10: 15 and 20 km -> hub median 25.
+      hub 2 band 2: 1 order -> CURITIBA band 2 (6, 8, 10) = 8; band 10 -> city 25.
+      hub 3 (RIO): only excluded orders, which would give 100 if used -> overall 10.
+      Every other hub x band: no data -> overall 10.
+    model: int_delivery_cost_estimates
+    overrides:
+      vars:
+        delivery_cost_min_orders: 2
+    given:
+      - input: ref('stg_delivery_center__hubs')
+        rows:
+          - {hub_id: 1, hub_city: CURITIBA}
+          - {hub_id: 2, hub_city: CURITIBA}
+          - {hub_id: 3, hub_city: RIO DE JANEIRO}
+      - input: ref('stg_delivery_center__stores')
+        rows:
+          - {store_id: 10, hub_id: 1}
+          - {store_id: 20, hub_id: 2}
+          - {store_id: 30, hub_id: 3}
+      - input: ref('stg_delivery_center__orders')
+        rows:
+          - {order_id: 1, store_id: 10, order_delivery_cost: 6}
+          - {order_id: 2, store_id: 10, order_delivery_cost: 8}
+          - {order_id: 3, store_id: 10, order_delivery_cost: 20}
+          - {order_id: 4, store_id: 10, order_delivery_cost: 30}
+          - {order_id: 5, store_id: 20, order_delivery_cost: 10}
+          - {order_id: 6, store_id: 20, order_delivery_cost: null}  # no cost: not used
+          - {order_id: 7, store_id: 30, order_delivery_cost: 100}   # nothing delivered
+          - {order_id: 8, store_id: 30, order_delivery_cost: 100}   # nothing delivered
+          - {order_id: 9, store_id: 30, order_delivery_cost: 100}   # above 50 km
+          - {order_id: 10, store_id: 30, order_delivery_cost: 100}  # above 50 km
+      - input: ref('int_order_delivery')
+        rows:
+          - {order_id: 1, delivered_trip_count: 1, delivery_distance_meters: 2000}
+          - {order_id: 2, delivered_trip_count: 1, delivery_distance_meters: 2999}
+          - {order_id: 3, delivered_trip_count: 1, delivery_distance_meters: 15000}
+          - {order_id: 4, delivered_trip_count: 2, delivery_distance_meters: 20000}
+          - {order_id: 5, delivered_trip_count: 1, delivery_distance_meters: 2500}
+          - {order_id: 6, delivered_trip_count: 1, delivery_distance_meters: 2500}
+          - {order_id: 7, delivered_trip_count: 0, delivery_distance_meters: 2500}
+          - {order_id: 8, delivered_trip_count: 0, delivery_distance_meters: 2500}
+          - {order_id: 9, delivered_trip_count: 1, delivery_distance_meters: 60000}
+          - {order_id: 10, delivered_trip_count: 1, delivery_distance_meters: 70000}
+    expect:
+      rows:
+        - {hub_id: 1, distance_band_km: 0, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 1, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 2, estimated_delivery_cost: 7, estimate_level: hub}
+        - {hub_id: 1, distance_band_km: 3, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 4, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 5, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 6, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 7, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 8, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 9, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 1, distance_band_km: 10, estimated_delivery_cost: 25, estimate_level: hub}
+        - {hub_id: 2, distance_band_km: 0, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 1, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 2, estimated_delivery_cost: 8, estimate_level: city}
+        - {hub_id: 2, distance_band_km: 3, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 4, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 5, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 6, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 7, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 8, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 9, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 2, distance_band_km: 10, estimated_delivery_cost: 25, estimate_level: city}
+        - {hub_id: 3, distance_band_km: 0, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 1, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 2, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 3, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 4, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 5, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 6, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 7, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 8, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 9, estimated_delivery_cost: 10, estimate_level: overall}
+        - {hub_id: 3, distance_band_km: 10, estimated_delivery_cost: 10, estimate_level: overall}

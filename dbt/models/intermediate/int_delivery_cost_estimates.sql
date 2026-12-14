@@ -1,8 +1,9 @@
 -- Estimated delivery cost per hub and 1-km distance band, used to fill the delivery cost
 -- of delivered orders where the source left it empty [D4, M3]. Cost grows with distance
 -- (corr 0.57) and the city barely matters, so the estimate is the median cost of orders
--- from the same hub in the same distance band. Too few orders (< 30) -> the city's median
--- for that band, then the overall median. Medians, not means: costs are skewed.
+-- from the same hub in the same distance band. Too few orders (fewer than var
+-- delivery_cost_min_orders, 30) -> the city's median for that band, then the overall
+-- median. Medians, not means: costs are skewed.
 -- One row for every hub x band (0..10, where 10 = 10 km or more).
 
 with
@@ -87,13 +88,13 @@ final as (
         hub_bands.hub_id,
         hub_bands.distance_band_km,
         case
-            when by_hub.hub_n >= 30 then by_hub.hub_median
-            when by_city.city_n >= 30 then by_city.city_median
+            when by_hub.hub_n >= {{ var('delivery_cost_min_orders') }} then by_hub.hub_median
+            when by_city.city_n >= {{ var('delivery_cost_min_orders') }} then by_city.city_median
             else overall.overall_median
         end::number(12, 2) as estimated_delivery_cost,
         case
-            when by_hub.hub_n >= 30 then 'hub'
-            when by_city.city_n >= 30 then 'city'
+            when by_hub.hub_n >= {{ var('delivery_cost_min_orders') }} then 'hub'
+            when by_city.city_n >= {{ var('delivery_cost_min_orders') }} then 'city'
             else 'overall'
         end as estimate_level,
         coalesce(by_hub.hub_n, 0) as hub_order_count,
