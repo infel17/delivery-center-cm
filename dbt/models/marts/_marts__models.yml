@@ -256,6 +256,41 @@ models:
         description: delivery fee - delivery cost - payment fee - voucher_dc, BRL.
         data_tests:
           - not_null
+      - name: delivery_margin
+        data_type: number(18, 2)
+        description: >
+          delivery fee - delivery cost, BRL: what the delivery itself earns or loses,
+          before payment fees. Cut by distance_band_km and is_free_delivery for the
+          monetization diagnostics [P1, P3].
+        data_tests:
+          - not_null
+      - name: delivery_distance_km
+        data_type: number(10, 3)
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 50
+        description: >
+          Store to customer, km (delivery_distance_meters / 1000). Null = no trip,
+          unknown, or above var max_plausible_delivery_meters (50 km), a data error [R2].
+          Used in BI for per-km pricing scenarios.
+      - name: distance_band_km
+        data_type: number(38, 0)
+        description: >
+          1-km band of delivery_distance_km, 0..10 (10 = 10 km or more): the same bands
+          the delivery cost is estimated by (macro distance_band_km). Null when
+          delivery_distance_km is null: no distance, or above 50 km [R2].
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 10
+      - name: is_free_delivery
+        data_type: boolean
+        description: Delivered (at least one DELIVERED trip) and the customer paid no delivery fee.
+        data_tests:
+          - not_null
       - name: is_amount_outlier
         data_type: boolean
         description: order_amount above var order_amount_outlier_threshold (log-IQR far-out fence, 3382.66) [D1]. Warns above 0.5% of orders (0.03% in dev).

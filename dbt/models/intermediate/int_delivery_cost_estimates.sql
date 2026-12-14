@@ -29,7 +29,7 @@ known_costs as (
     select
         stores.hub_id,
         hubs.hub_city,
-        least(floor(order_delivery.delivery_distance_meters / 1000), 10) as distance_band_km,
+        {{ distance_band_km('order_delivery.delivery_distance_meters') }} as distance_band_km,
         orders.order_delivery_cost
     from orders
     inner join order_delivery
@@ -41,7 +41,7 @@ known_costs as (
     where
         orders.order_delivery_cost is not null
         and order_delivery.delivered_trip_count > 0
-        and order_delivery.delivery_distance_meters <= 50000
+        and order_delivery.delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }}
 ),
 
 by_hub as (
