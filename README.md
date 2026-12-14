@@ -45,7 +45,89 @@ in [docs/profiling/data_issues.md](docs/profiling/data_issues.md) and
 
 ## Architecture
 
-<!-- TODO Day 3: replace with the Mermaid ERD of the star schema -->
+### Star schema (marts)
+
+```mermaid
+erDiagram
+    fct_orders ||--|| fct_order_margin : order_id
+    fct_orders }o--|| dim_store : store_id
+    fct_orders }o--|| dim_channel : channel_id
+    fct_orders }o--|| dim_driver : driver_id
+    fct_orders }o--|| dim_date : order_date
+    dim_driver ||--o| dim_driver_pii : driver_id
+
+    fct_orders {
+        int order_id PK
+        int store_id FK
+        int channel_id FK
+        int driver_id FK "-1 = unknown"
+        date order_date FK "local day"
+        string order_status
+        timestamp order_moment_created
+        timestamp order_moment_finished
+        int minutes_to_dispatch
+        number order_amount
+        number order_delivery_fee
+        number payment_fee
+        number voucher_dc_amount
+        int delivery_count
+        int delivery_distance_meters
+        boolean is_closed
+        timestamp _loaded_at "incremental watermark"
+    }
+    fct_order_margin {
+        int order_id PK
+        number delivery_cost "imputed when missing"
+        number margin_before_commission
+        boolean is_in_headline_metric
+    }
+    dim_store {
+        int store_id PK
+        string store_name
+        string store_segment
+        number store_plan_price
+        int hub_id
+        string hub_name
+        string hub_city
+        string hub_state
+    }
+    dim_channel {
+        int channel_id PK
+        string channel_name
+        string channel_type
+    }
+    dim_driver {
+        int driver_id PK
+        string driver_modal
+        string driver_type
+        string driver_city
+        boolean is_shared_account
+        boolean is_unknown_driver
+    }
+    dim_driver_pii {
+        int driver_id PK
+        string driver_full_name
+        string driver_email_hash
+        string driver_phone
+        string driver_cpf
+        string driver_age_band
+    }
+    dim_date {
+        date date_day PK
+        date week_start_date
+        string month_name
+        string day_name
+        boolean is_weekend
+    }
+```
+
+Natural keys throughout: one source system with stable integer ids and no SCD2, so a
+surrogate key would add nothing. `fct_orders` holds the order's facts (incremental
+`merge`); `fct_order_margin` holds the estimates and the metric, rebuilt every run.
+`dim_driver_pii` lives in its own schema, `PROD.PII`, readable by HR_ADMIN only.
+
+### Data flow
+
 
 ```
 Kaggle CSVs
@@ -59,7 +141,7 @@ RAW                     append-only landing zone
     │  dbt: intermediate  fan-out fixes, grain decisions
     │  dbt: marts       fct_orders (accumulating snapshot), fct_order_margin + dimensions
     ▼
-PROD                    consumed live by Tableau as REPORTER
+PROD                    MARTS consumed live by Tableau as REPORTER; PII for HR_ADMIN only
 ```
 
 ## Layers

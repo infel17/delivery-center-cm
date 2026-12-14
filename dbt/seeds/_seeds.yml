@@ -1,0 +1,35 @@
+version: 2
+
+seeds:
+  - name: br_holidays
+    description: >
+      Brazilian national holidays (feriados nacionais) and optional days off for federal
+      staff (pontos facultativos) inside the data window, from Portaria ME nº 430 of
+      2020-12-30, as amended. Only the national list: state and city holidays (e.g. Rio's
+      São Sebastião, Jan 20; Porto Alegre's Navegantes, Feb 2) and the COVID-19 holidays
+      SP and RJ moved to late March 2021 are not here.
+      Source: https://www.legisweb.com.br/legislacao/?id=407297
+    config:
+      column_types:
+        holiday_date: date
+        holiday_name: varchar
+        holiday_type: varchar
+    columns:
+      - name: holiday_date
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: holiday_name
+        description: >
+          Name in the portaria. 2021-04-01 has none there (added by Portaria ME nº 3.776
+          of 2021-03-31); it is Holy Thursday, the day before Good Friday.
+      - name: holiday_type
+        description: >
+          FERIADO NACIONAL = a national public holiday by law. PONTO FACULTATIVO = an
+          optional day off for federal staff; Ash Wednesday only until 14:00.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FERIADO NACIONAL', 'PONTO FACULTATIVO']
