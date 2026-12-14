@@ -1,0 +1,26 @@
+version: 2
+
+# What reads the marts outside dbt. An exposure puts the dashboard at the end of the
+# lineage graph, so `dbt ls --select +exposure:contribution_margin_dashboard` lists every
+# model it depends on, and a change to any of them shows what it can break.
+
+exposures:
+  - name: contribution_margin_dashboard
+    label: Contribution margin per order
+    type: dashboard
+    maturity: low   # being built; raise to medium/high once it is in use
+    description: >
+      Tableau dashboard, connected live to PROD.MARTS as REPORTER. Answers the two
+      business questions in the README: the break-even take rate, overall and by channel,
+      city and store, and where Delivery Center leaves money on the table. The take rate is
+      a Tableau parameter applied to fct_order_margin.margin_before_commission [A4]. Reads
+      no PII: dim_driver_pii is not part of it.
+    owner:
+      name: infel17
+    depends_on:
+      - ref('fct_order_margin')
+      - ref('fct_orders')
+      - ref('dim_store')
+      - ref('dim_channel')
+      - ref('dim_driver')
+      - ref('dim_date')

@@ -48,7 +48,7 @@ renamed as (
         order_metric_paused_time::number(12, 2) as order_metric_paused_time,
         order_metric_production_time::number(12, 2) as order_metric_production_time,
         order_metric_walking_time::number(12, 2) as order_metric_walking_time,
-        order_metric_expediton_speed_time::number(12, 2) as order_metric_expedition_speed_time,  -- typo fixed [D4]
+        order_metric_expediton_speed_time::number(12, 2) as order_metric_expedition_speed_time,  -- typo fixed [P4]
         order_metric_transit_time::number(12, 2) as order_metric_transit_time,
         order_metric_cycle_time::number(12, 2) as order_metric_cycle_time,
 

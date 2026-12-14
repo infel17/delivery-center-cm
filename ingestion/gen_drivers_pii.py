@@ -22,7 +22,7 @@ from __future__ import annotations
 import os
 import sys
 import unicodedata
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -76,7 +76,7 @@ def main() -> int:
 
         used_cpfs: set[str] = set()
         df = pd.DataFrame([fake_driver(fake, d, seed, used_cpfs) for d in driver_ids])
-        df["_LOADED_AT"] = datetime.now(timezone.utc).replace(tzinfo=None).isoformat(sep=" ")
+        df["_LOADED_AT"] = datetime.now(UTC).replace(tzinfo=None).isoformat(sep=" ")
 
         cur.execute(f"""
             create or replace table {TARGET}.{TABLE} (
@@ -93,7 +93,8 @@ def main() -> int:
         ok, _, rows, _ = write_pandas(con, df, TABLE.upper(), database="RAW_SOURCE",
                                       schema="DELIVERY_CENTER")
         loaded = cur.execute(f"select count(*) from {TARGET}.{TABLE}").fetchone()[0]
-        print(f"{TABLE}: {loaded:,} rows for {len(driver_ids):,} drivers  {'OK' if ok and loaded == len(driver_ids) else 'MISMATCH'}")
+        status = "OK" if ok and loaded == len(driver_ids) else "MISMATCH"
+        print(f"{TABLE}: {loaded:,} rows for {len(driver_ids):,} drivers  {status}")
         return 0 if ok and loaded == len(driver_ids) else 1
     finally:
         con.close()

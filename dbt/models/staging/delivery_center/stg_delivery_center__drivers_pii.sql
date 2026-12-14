@@ -1,4 +1,9 @@
+{{ config(materialized='ephemeral') }}
+
 -- One row per driver: SYNTHETIC personal data (Faker), for the governance demo only [F3].
+-- Ephemeral: no view in STAGING (or in any dev or CI schema) holds the unmasked name, phone
+-- and CPF. The query is inlined into dim_driver_pii, the only object with this data, and
+-- its columns are masked.
 -- Email -> salted hash: it can still be joined on, but not read. The PIX key (a payment
 -- credential) never leaves RAW. Name, phone, CPF and birth date pass through for
 -- dim_driver_pii, where only HR_ADMIN can read them.

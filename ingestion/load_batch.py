@@ -261,7 +261,8 @@ def main() -> int:
                 )
                 print(f"  {table:<12} {inserted:>9,} rows + {cur.rowcount:>5,} duplicates")
             cur.execute(
-                f"insert into {LOG} values (%(batch_id)s, %(window_start)s, %(window_end)s, %(loaded_at)s, %(n)s, %(u)s)",
+                f"insert into {LOG} values"
+                " (%(batch_id)s, %(window_start)s, %(window_end)s, %(loaded_at)s, %(n)s, %(u)s)",
                 params | {"n": new_orders, "u": updated_orders},
             )
             cur.execute("commit")

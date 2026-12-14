@@ -49,6 +49,15 @@ models:
     marts:
       +materialized: table    # BI reads these, so they should be fast
       +schema: marts
+      # Contract: every column, with its data type, is declared in _marts__models.yml. A
+      # renamed, dropped or retyped column fails the build in CI, not a Tableau dashboard.
+      +contract:
+        enforced: true
+      # Descriptions become Snowflake comments, so anyone reading the marts in Tableau or
+      # Snowsight sees what a column means without opening this repo.
+      +persist_docs:
+        relation: true
+        columns: true
 
 seeds:
   delivery_center:

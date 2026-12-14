@@ -21,50 +21,21 @@ jobs:
     env:
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
-      CI_SCHEMA: ci_cleanup   # required by the profile; nothing is built in it
 
     steps:
       - name: Check out the code
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      # The profile needs a schema; nothing is built in it.
+      - name: Set up dbt
+        uses: ./.github/actions/dbt-setup
         with:
-          python-version: "3.13"
-          cache: pip
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Write the Snowflake key and the dbt profile
-        env:
-          DBT_PRIVATE_KEY: ${{ secrets.DBT_PRIVATE_KEY }}
-        run: |
-          mkdir -p ~/.dbt ~/.snowflake
-          printf '%s\n' "$DBT_PRIVATE_KEY" > ~/.snowflake/svc_dbt.p8
-          chmod 600 ~/.snowflake/svc_dbt.p8
-          echo "DBT_PRIVATE_KEY_PATH=$HOME/.snowflake/svc_dbt.p8" >> "$GITHUB_ENV"
-          cat > ~/.dbt/profiles.yml <<'PROFILE'
-          delivery_center:
-            target: ci
-            outputs:
-              ci:
-                type: snowflake
-                account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
-                user: svc_dbt
-                private_key_path: "{{ env_var('DBT_PRIVATE_KEY_PATH') }}"
-                private_key_passphrase: "{{ env_var('DBT_PRIVATE_KEY_PASSPHRASE') }}"
-                role: transformer
-                warehouse: wh_xs
-                database: dev
-                schema: "{{ env_var('CI_SCHEMA') }}"
-                threads: 1
-                query_tag: dbt_cleanup
-          PROFILE
-
-      - name: Install dbt packages
-        working-directory: dbt
-        run: dbt deps
+          private-key: ${{ secrets.DBT_PRIVATE_KEY }}
+          target: ci
+          database: dev
+          schema: ci_cleanup
+          threads: "1"
+          query-tag: dbt_cleanup
 
       - name: Drop CI schemas older than 24 hours
         working-directory: dbt

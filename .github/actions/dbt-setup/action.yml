@@ -1,0 +1,82 @@
+# Shared setup for every dbt workflow (ci.yml, deploy.yml, cleanup.yml): Python, the
+# requirements, the Snowflake key of the service user SVC_DBT, a dbt profile with one
+# target, and dbt deps. Written once, so the three workflows cannot drift apart.
+#
+# The job must set these env vars, which the profile reads with env_var():
+#   SNOWFLAKE_ACCOUNT, DBT_PRIVATE_KEY_PASSPHRASE
+# The private key comes in as an input: a composite action cannot read secrets itself.
+# profiles.yml is never in the repo; it goes to ~/.dbt, the same place as on a laptop, so
+# dbt and SQLFluff's dbt templater both find it.
+
+name: dbt setup
+description: Install dbt, write the Snowflake key and a one-target dbt profile, run dbt deps.
+
+inputs:
+  private-key:
+    description: The .p8 private key of SVC_DBT (secrets.DBT_PRIVATE_KEY).
+    required: true
+  target:
+    description: Profile target name (ci or prod).
+    required: true
+  database:
+    description: Database dbt builds in.
+    required: true
+  schema:
+    description: Default schema; a custom schema is added to it (see generate_schema_name).
+    required: true
+  threads:
+    description: dbt threads.
+    default: "4"
+  query-tag:
+    description: Snowflake QUERY_TAG, to find this workflow's queries in query history.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+        cache: pip
+
+    - name: Install dependencies
+      shell: bash
+      run: pip install -r requirements.txt
+
+    - name: Write the Snowflake key and the dbt profile
+      shell: bash
+      env:
+        DBT_PRIVATE_KEY: ${{ inputs.private-key }}
+        TARGET: ${{ inputs.target }}
+        DATABASE: ${{ inputs.database }}
+        SCHEMA: ${{ inputs.schema }}
+        THREADS: ${{ inputs.threads }}
+        QUERY_TAG: ${{ inputs.query-tag }}
+      run: |
+        mkdir -p ~/.dbt ~/.snowflake
+        printf '%s\n' "$DBT_PRIVATE_KEY" > ~/.snowflake/svc_dbt.p8
+        chmod 600 ~/.snowflake/svc_dbt.p8
+        echo "DBT_PRIVATE_KEY_PATH=$HOME/.snowflake/svc_dbt.p8" >> "$GITHUB_ENV"
+        cat > ~/.dbt/profiles.yml <<EOF
+        delivery_center:
+          target: ${TARGET}
+          outputs:
+            ${TARGET}:
+              type: snowflake
+              account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+              user: svc_dbt
+              private_key_path: "{{ env_var('DBT_PRIVATE_KEY_PATH') }}"
+              private_key_passphrase: "{{ env_var('DBT_PRIVATE_KEY_PASSPHRASE') }}"
+              role: transformer
+              warehouse: wh_xs
+              database: ${DATABASE}
+              schema: ${SCHEMA}
+              threads: ${THREADS}
+              query_tag: ${QUERY_TAG}
+        EOF
+
+    - name: Install dbt packages
+      shell: bash
+      working-directory: dbt
+      run: dbt deps
