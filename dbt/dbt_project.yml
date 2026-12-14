@@ -30,6 +30,11 @@ vars:
   # [D4, M3]. See int_delivery_cost_estimates.
   delivery_cost_min_orders: 30
 
+  # Longest plausible delivery: deliveries stay in the hub's city (p99 under 25 km), and
+  # the few above 50 km reach thousands of km, data errors [R2]. Longer distances are
+  # left out of the delivery cost estimates and of delivery_distance_km.
+  max_plausible_delivery_meters: 50000
+
   # dim_date window, local days; end is exclusive. 2020-12-31 = the first UTC orders in
   # Brazilian time; 2021-05-07 = the last finished time [T7, T8].
   date_spine_start: "2020-12-31"

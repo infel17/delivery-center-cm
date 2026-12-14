@@ -41,7 +41,7 @@ estimated as (
     left join cost_estimates
         on
             stores.hub_id = cost_estimates.hub_id
-            and least(floor(orders.delivery_distance_meters / 1000), 10)
+            and {{ distance_band_km('orders.delivery_distance_meters') }}
             = cost_estimates.distance_band_km
     cross join overall_cost_estimate
 ),
@@ -79,9 +79,25 @@ final as (
         - payment_fee
         - voucher_dc_amount as margin_before_commission,
 
+        -- delivery economics, for the monetization diagnostics: what the delivery itself
+        -- earns, by distance, and whether the customer got it free [P1, P3]
+        order_delivery_fee - delivery_cost as delivery_margin,
+        -- implausible distances [R2] -> null, so a per-km scenario can't sum them
+        cast(
+            iff(
+                delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }},
+                delivery_distance_meters / 1000,
+                null
+            ) as number(10, 3)
+        ) as delivery_distance_km,
+        cast({{ distance_band_km('delivery_distance_meters') }} as number(38, 0))
+            as distance_band_km,
+
         -- flags
         order_delivery_cost is null and delivered_trip_count > 0 as is_delivery_cost_imputed,
         order_amount > {{ var('order_amount_outlier_threshold') }} as is_amount_outlier,
+        -- delivered, but the customer paid no delivery fee
+        delivered_trip_count > 0 and order_delivery_fee = 0 as is_free_delivery,
         -- the orders the main number counts: finished, closed, not an amount outlier [D6]
         order_status = 'FINISHED'
         and order_moment_finished is not null
