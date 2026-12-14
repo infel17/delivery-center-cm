@@ -20,6 +20,16 @@ vars:
   # See analyses/order_amount_outlier_threshold.sql.
   order_amount_outlier_threshold: 3382.66
 
+  # A driver id with more delivered trips than this in one local day is a logistic
+  # operator's shared login, not a person: a real driver's median peak is 5 a day, p99 19;
+  # the two shared accounts peak at 608 and 588 [E6].
+  shared_account_daily_trips: 50
+
+  # dim_date window, local days; end is exclusive. 2020-12-31 = the first UTC orders in
+  # Brazilian time; 2021-05-07 = the last finished time [T7, T8].
+  date_spine_start: "2020-12-31"
+  date_spine_end: "2021-05-08"
+
 models:
   delivery_center:
     staging:
@@ -31,3 +41,7 @@ models:
     marts:
       +materialized: table    # BI reads these, so they should be fast
       +schema: marts
+
+seeds:
+  delivery_center:
+    +schema: staging          # reference data sits next to the staging views it feeds

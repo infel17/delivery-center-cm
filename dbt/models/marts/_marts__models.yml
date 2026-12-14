@@ -14,29 +14,37 @@ models:
           - unique
           - not_null
       - name: store_id
-        description: FK to stores.
+        description: FK to dim_store.
         data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('stg_delivery_center__stores')
+                to: ref('dim_store')
                 field: store_id
       - name: channel_id
-        description: FK to channels.
+        description: FK to dim_channel.
         data_tests:
           - not_null
           - relationships:
               arguments:
-                to: ref('stg_delivery_center__channels')
+                to: ref('dim_channel')
                 field: channel_id
       - name: driver_id
-        description: Driver of the last delivered trip with a known driver; -1 = unknown or no trip [B4, B5].
+        description: FK to dim_driver. Driver of the last delivered trip with a known driver; -1 = unknown or no trip [B4, B5].
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_driver')
+                field: driver_id
       - name: order_date
-        description: Local (Brazil, UTC-3) day the order was created [C6].
+        description: FK to dim_date. Local (Brazil, UTC-3) day the order was created [C6].
         data_tests:
           - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_day
       - name: order_status
         description: FINISHED or CANCELED; final, the source has no time of change [C1].
         data_tests:
@@ -164,5 +172,175 @@ models:
           - not_null
       - name: is_in_headline_metric
         description: Counted by the main number - FINISHED, closed and not an amount outlier [D6].
+        data_tests:
+          - not_null
+
+  - name: dim_store
+    description: >
+      One row per store, a shop inside a mall (hub), with the hub's attributes flattened
+      in: the source chain stores -> hubs is snowflaked. Geography is the hub's [E1].
+      Identify stores by id, never by name: some names are shared [E2, S3].
+    columns:
+      - name: store_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: hub_id
+        description: The store's hub (mall). Kept so hubs can be counted, though hub attributes are here.
+        data_tests:
+          - not_null
+      - name: store_name
+        description: Trimmed of trailing spaces [S2]. Not unique.
+      - name: store_segment
+        description: FOOD (restaurants) or GOOD (retail goods).
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['FOOD', 'GOOD']
+      - name: store_plan_price
+        description: Store subscription, BRL, assumed monthly; kept out of the per-order margin [A5, S5].
+      - name: hub_name
+        description: Mall name.
+      - name: hub_city
+        description: City of the hub; the store's city for every report [E1].
+        data_tests:
+          - not_null
+      - name: hub_state
+        description: Brazilian state code.
+        data_tests:
+          - not_null
+      - name: hub_latitude
+        description: Hub location, for maps.
+      - name: hub_longitude
+        description: Hub location, for maps.
+
+  - name: dim_channel
+    description: One row per sales channel; one channel has no orders and is kept [S6].
+    columns:
+      - name: channel_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: channel_name
+        description: Channel name.
+      - name: channel_type
+        description: MARKETPLACE (third-party apps) or OWN CHANNEL. The take rate is set per type [A4].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['MARKETPLACE', 'OWN CHANNEL']
+
+  - name: dim_driver
+    description: >
+      One row per driver, plus the unknown driver -1 that fct_orders uses for orders with
+      no delivered trip or a trip with no driver [B5, R1]. No personal data: that is in
+      dim_driver_pii.
+    columns:
+      - name: driver_id
+        description: Primary key. -1 = unknown driver.
+        data_tests:
+          - unique
+          - not_null
+      - name: driver_modal
+        description: Vehicle; UNKNOWN for driver -1.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['MOTOBOY', 'BIKER', 'UNKNOWN']
+      - name: driver_type
+        description: FREELANCE, LOGISTIC OPERATOR; UNKNOWN for driver -1.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['FREELANCE', 'LOGISTIC OPERATOR', 'UNKNOWN']
+      - name: driver_city
+        description: >
+          Hub city of most of the driver's delivered trips (ties: alphabetical). Null for
+          drivers who never delivered and for -1. 6 drivers worked in more than one city;
+          they are treated as working in one [E5].
+      - name: is_shared_account
+        description: >
+          More than var shared_account_daily_trips (50) delivered trips in one day: a
+          logistic operator's generic login, not a person. Kept in cost and margin,
+          excluded from per-driver metrics [E6].
+        data_tests:
+          - not_null
+      - name: is_unknown_driver
+        description: True only for driver -1.
+        data_tests:
+          - not_null
+
+  - name: dim_driver_pii
+    description: >
+      One row per driver: SYNTHETIC personal data (Faker) for the governance demo [F3].
+      Built in the PII schema, not MARTS, so REPORTER can't read it; only HR_ADMIN is
+      granted it (snowflake/00_setup.sql). No row for the unknown driver -1.
+    config:
+      meta:
+        contains_pii: true
+    columns:
+      - name: driver_id
+        description: Primary key; 1:1 with dim_driver (without -1).
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_driver')
+                field: driver_id
+      - name: driver_full_name
+        description: Full name. PII.
+        config:
+          meta: {pii: true}
+      - name: driver_email_hash
+        description: Salted sha2-256 of the email (hash_pii). Joinable, not readable.
+      - name: driver_phone
+        description: Brazilian mobile number. PII.
+        config:
+          meta: {pii: true}
+      - name: driver_cpf
+        description: CPF (Brazilian tax id). PII.
+        config:
+          meta: {pii: true}
+      - name: driver_age_band
+        description: Age today in bands (18-24 ... 55+); the birth date itself is not exposed.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ['18-24', '25-34', '35-44', '45-54', '55+']
+
+  - name: dim_date
+    description: >
+      One row per local day from 2020-12-31 to 2021-05-07 (vars date_spine_start /
+      date_spine_end), days without orders included [T7, T8]. National holidays from
+      the seed br_holidays.
+    columns:
+      - name: date_day
+        description: Primary key; joins to fct_orders.order_date.
+        data_tests:
+          - unique
+          - not_null
+      - name: week_start_date
+        description: Monday of the week.
+      - name: day_of_week_number
+        description: ISO, 1 = Monday ... 7 = Sunday.
+      - name: is_weekend
+        description: Saturday or Sunday.
+        data_tests:
+          - not_null
+      - name: holiday_name
+        description: Name of the national holiday or optional day off; null on other days (seed br_holidays).
+      - name: is_holiday
+        description: A national public holiday (feriado nacional). State and city holidays are not included.
+        data_tests:
+          - not_null
+      - name: is_optional_holiday
+        description: >
+          An optional day off for federal staff (ponto facultativo): Carnaval, Ash
+          Wednesday, Holy Thursday. Many shops and offices still work.
         data_tests:
           - not_null

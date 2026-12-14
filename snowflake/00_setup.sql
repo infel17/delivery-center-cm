@@ -10,6 +10,7 @@
 --   * one X-Small warehouse with a cost guard (WH_XS + resource monitor)
 --   * the databases RAW_SOURCE, RAW, DEV and PROD
 --   * the schema PROD.MARTS, the only one BI reads
+--   * the schema PROD.PII (driver personal data), HR_ADMIN only
 --   * the roles LOADER, TRANSFORMER, REPORTER and HR_ADMIN, with least-privilege grants
 --   * two service users (SVC_LOADER, SVC_DBT) for key-pair authentication
 -- Masking policies come later, in 10_masking.sql.
@@ -145,6 +146,14 @@ grant select on all tables    in schema prod.marts    to role reporter;
 grant select on future tables in schema prod.marts    to role reporter;
 grant select on all views     in schema prod.marts    to role reporter;
 grant select on future views  in schema prod.marts    to role reporter;
+
+-- PROD.PII: dim_driver_pii. Its own schema because REPORTER's future grants cover every
+-- table in MARTS; here only HR_ADMIN is granted, so REPORTER gets "not authorized".
+create schema if not exists prod.pii comment = 'dbt: driver personal data, HR_ADMIN only';
+grant ownership on schema prod.pii to role transformer copy current grants;
+grant usage  on schema prod.pii                     to role hr_admin;
+grant select on all tables    in schema prod.pii    to role hr_admin;
+grant select on future tables in schema prod.pii    to role hr_admin;
 
 -- Me: every project role, so I can work and test as each of them
 -- (e.g. compare REPORTER and HR_ADMIN when checking masking).
