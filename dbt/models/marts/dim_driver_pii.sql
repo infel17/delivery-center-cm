@@ -21,15 +21,20 @@ drivers_pii as (
     select * from {{ ref('stg_delivery_center__drivers_pii') }}
 ),
 
+-- Age at the end of the data (var date_spine_end, 2021-05-08), not today: the orders are
+-- from 2021, so an age band must describe the driver then, and must not move every time
+-- the table is rebuilt. Faker drew birth dates so that every driver is 18+ on that day.
+{%- set as_of = "'" ~ var('date_spine_end') ~ "'::date" %}
+
 aged as (
     select
         *,
-        -- full years today; datediff('year') alone counts calendar-year boundaries,
-        -- so subtract one if this year's birthday hasn't come yet
-        datediff('year', driver_birth_date, current_date())
+        -- full years on as_of; datediff('year') alone counts calendar-year boundaries,
+        -- so subtract one if that year's birthday hadn't come yet
+        datediff('year', driver_birth_date, {{ as_of }})
         - iff(
-            dateadd('year', datediff('year', driver_birth_date, current_date()), driver_birth_date)
-            > current_date(),
+            dateadd('year', datediff('year', driver_birth_date, {{ as_of }}), driver_birth_date)
+            > {{ as_of }},
             1,
             0
         ) as driver_age

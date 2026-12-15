@@ -9,7 +9,10 @@ unit_tests:
       One order per delivery cost branch [D4], plus the metric flags [D6]:
       1 cost in the source; 2 delivered but empty -> the hub and band estimate;
       3 no delivered trip -> 0; 4 delivered but empty, no distance -> the overall median;
-      5 an amount outlier, kept in the table but out of the headline metric.
+      5 an amount outlier, kept in the table but out of the headline metric;
+      6 a 70 km trip, a data error, delivered but empty -> is_implausible_distance and
+      the overall median, not the 10+ km band. Order 1 took 25 h from
+      created to finished -> is_long_cycle; order 2 took 1 h -> not.
       margin_before_commission = delivery fee - delivery cost - payment fee - voucher_dc.
     model: fct_order_margin
     overrides:
@@ -18,29 +21,34 @@ unit_tests:
     given:
       - input: ref('fct_orders')
         rows:
-          - {order_id: 1, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 10, order_delivery_cost: 6, payment_fee: 1, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: 2500}
-          - {order_id: 2, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 5, order_delivery_cost: null, payment_fee: 0.5, voucher_dc_amount: 2, delivered_trip_count: 1, delivery_distance_meters: 2500}
+          - {order_id: 1, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 10, order_delivery_cost: 6, payment_fee: 1, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: 2500, minutes_to_finish: 1500}
+          - {order_id: 2, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 5, order_delivery_cost: null, payment_fee: 0.5, voucher_dc_amount: 2, delivered_trip_count: 1, delivery_distance_meters: 2500, minutes_to_finish: 60}
           - {order_id: 3, store_id: 10, order_status: CANCELED, order_moment_finished: null, order_amount: 100, order_delivery_fee: 0, order_delivery_cost: null, payment_fee: 0, voucher_dc_amount: 0, delivered_trip_count: 0, delivery_distance_meters: null}
           - {order_id: 4, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 10, order_delivery_cost: null, payment_fee: 0, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: null}
           - {order_id: 5, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 5000, order_delivery_fee: 10, order_delivery_cost: 4, payment_fee: 3, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: 2500}
+          - {order_id: 6, store_id: 10, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 10, order_delivery_cost: null, payment_fee: 0, voucher_dc_amount: 0, delivered_trip_count: 1, delivery_distance_meters: 70000}
       - input: ref('stg_delivery_center__stores')
         rows:
           - {store_id: 10, hub_id: 1}
       - input: ref('int_delivery_cost_estimates')
         rows:
           - {hub_id: 1, distance_band_km: 2, estimated_delivery_cost: 7, overall_median_delivery_cost: 8}
+          - {hub_id: 1, distance_band_km: 10, estimated_delivery_cost: 20, overall_median_delivery_cost: 8}
     expect:
       rows:
         # 10 - 6 - 1 - 0
-        - {order_id: 1, delivery_cost: 6, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true}
+        - {order_id: 1, delivery_cost: 6, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: true}
         # 5 - 7 (hub 1, band 2 km) - 0.5 - 2
-        - {order_id: 2, delivery_cost: 7, margin_before_commission: -4.5, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true}
+        - {order_id: 2, delivery_cost: 7, margin_before_commission: -4.5, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: false}
         # nothing delivered, nothing paid to a driver; canceled -> out of the headline
-        - {order_id: 3, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false}
+        - {order_id: 3, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
         # 10 - 8 (overall median: no distance, so no band) - 0 - 0
-        - {order_id: 4, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true}
+        - {order_id: 4, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
         # 10 - 4 - 3 - 0; above the threshold -> outlier, out of the headline
-        - {order_id: 5, delivery_cost: 4, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: true, is_in_headline_metric: false}
+        - {order_id: 5, delivery_cost: 4, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: true, is_in_headline_metric: false, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: false}
+        # 10 - 8 - 0 - 0; 70 km is a data error: flagged, no distance band, so the overall
+        # median (8), not the 10+ km band's estimate (20) [R2]
+        - {order_id: 6, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: true, is_long_cycle: false}
 
   - name: test_fct_orders_incremental_picks_changed_orders
     description: >

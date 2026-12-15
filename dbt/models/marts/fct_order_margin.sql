@@ -6,7 +6,9 @@
 -- Built on fct_orders, as a table rebuilt every run: the delivery cost estimates and the
 -- metric definition here can change, and a rebuild keeps every row on the current version.
 -- Every order stays in the table; is_in_headline_metric says which ones the main number
--- counts [D6].
+-- counts [D6]. The data-quality flags that depend on a var (amount outlier, implausible
+-- distance, long cycle) are here too, not in fct_orders: a new threshold then reaches
+-- every row on the next run, with no full refresh of the incremental table.
 
 with
 
@@ -27,21 +29,35 @@ overall_cost_estimate as (
     from cost_estimates
 ),
 
--- the estimate for the order's hub and distance band; no distance -> the overall median
+-- implausible distances [R2] -> null: no distance band for the cost estimate, and BI can
+-- neither sum them per km nor band them
+plausible as (
+    select
+        *,
+        iff(
+            delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }},
+            delivery_distance_meters,
+            null
+        ) as plausible_distance_meters
+    from orders
+),
+
+-- the estimate for the order's hub and distance band; no plausible distance -> the
+-- overall median, the same as an order with no distance at all
 estimated as (
     select
-        orders.*,
+        plausible.*,
         coalesce(
             cost_estimates.estimated_delivery_cost,
             overall_cost_estimate.overall_median_delivery_cost
         ) as estimated_delivery_cost
-    from orders
+    from plausible
     left join stores
-        on orders.store_id = stores.store_id
+        on plausible.store_id = stores.store_id
     left join cost_estimates
         on
             stores.hub_id = cost_estimates.hub_id
-            and {{ distance_band_km('orders.delivery_distance_meters') }}
+            and {{ distance_band_km('plausible.plausible_distance_meters') }}
             = cost_estimates.distance_band_km
     cross join overall_cost_estimate
 ),
@@ -54,13 +70,7 @@ costed as (
             when order_delivery_cost is not null then order_delivery_cost
             when delivered_trip_count > 0 then estimated_delivery_cost
             else 0
-        end as delivery_cost,
-        -- implausible distances [R2] -> null, so BI can neither sum them per km nor band them
-        iff(
-            delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }},
-            delivery_distance_meters,
-            null
-        ) as plausible_distance_meters
+        end as delivery_cost
     from estimated
 ),
 
@@ -95,6 +105,11 @@ final as (
         -- flags
         order_delivery_cost is null and delivered_trip_count > 0 as is_delivery_cost_imputed,
         order_amount > {{ var('order_amount_outlier_threshold') }} as is_amount_outlier,
+        -- a distance above var max_plausible_delivery_meters is a data error [R2, D2]
+        coalesce(delivery_distance_meters > {{ var('max_plausible_delivery_meters') }}, false)
+            as is_implausible_distance,
+        -- created -> finished longer than var long_cycle_minutes (24 h) [T1, P2, D3]
+        coalesce(minutes_to_finish > {{ var('long_cycle_minutes') }}, false) as is_long_cycle,
         -- delivered, but the customer paid no delivery fee
         delivered_trip_count > 0 and order_delivery_fee = 0 as is_free_delivery,
         -- the orders the main number counts: finished, closed, not an amount outlier [D6]
