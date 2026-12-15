@@ -38,12 +38,12 @@ unit_tests:
       The estimate for a hub and 1-km band is the hub's median when the hub has enough
       orders there, else the city's median for the band, else the overall median [D4, M3].
       Bands stop at 10 (10 km or more). Orders with no delivered trip or a distance above
-      50 km are not used [R2]. Minimum orders overridden to 2 to keep the rows few.
+      50 km and canceled orders are not used [R2, C2]. Minimum orders overridden to 2 to keep the rows few.
       Known costs used: hub 1 (CURITIBA) 6, 8 in band 2 and 20, 30 in band 10; hub 2
       (CURITIBA) 10 in band 2 -> overall median 10.
       hub 1 band 2: 2 orders -> hub median 7; band 10: 15 and 20 km -> hub median 25.
       hub 2 band 2: 1 order -> CURITIBA band 2 (6, 8, 10) = 8; band 10 -> city 25.
-      hub 3 (RIO): only excluded orders, which would give 100 if used -> overall 10.
+      hub 3 (RIO): only excluded orders (no trip, > 50 km, canceled), which would give 100 if used -> overall 10.
       Every other hub x band: no data -> overall 10.
     model: int_delivery_cost_estimates
     overrides:
@@ -62,16 +62,17 @@ unit_tests:
           - {store_id: 30, hub_id: 3}
       - input: ref('stg_delivery_center__orders')
         rows:
-          - {order_id: 1, store_id: 10, order_delivery_cost: 6}
-          - {order_id: 2, store_id: 10, order_delivery_cost: 8}
-          - {order_id: 3, store_id: 10, order_delivery_cost: 20}
-          - {order_id: 4, store_id: 10, order_delivery_cost: 30}
-          - {order_id: 5, store_id: 20, order_delivery_cost: 10}
-          - {order_id: 6, store_id: 20, order_delivery_cost: null}  # no cost: not used
-          - {order_id: 7, store_id: 30, order_delivery_cost: 100}   # nothing delivered
-          - {order_id: 8, store_id: 30, order_delivery_cost: 100}   # nothing delivered
-          - {order_id: 9, store_id: 30, order_delivery_cost: 100}   # above 50 km
-          - {order_id: 10, store_id: 30, order_delivery_cost: 100}  # above 50 km
+          - {order_id: 1, order_status: FINISHED, store_id: 10, order_delivery_cost: 6}
+          - {order_id: 2, order_status: FINISHED, store_id: 10, order_delivery_cost: 8}
+          - {order_id: 3, order_status: FINISHED, store_id: 10, order_delivery_cost: 20}
+          - {order_id: 4, order_status: FINISHED, store_id: 10, order_delivery_cost: 30}
+          - {order_id: 5, order_status: FINISHED, store_id: 20, order_delivery_cost: 10}
+          - {order_id: 6, order_status: FINISHED, store_id: 20, order_delivery_cost: null}  # no cost: not used
+          - {order_id: 7, order_status: FINISHED, store_id: 30, order_delivery_cost: 100}   # nothing delivered
+          - {order_id: 8, order_status: FINISHED, store_id: 30, order_delivery_cost: 100}   # nothing delivered
+          - {order_id: 9, order_status: FINISHED, store_id: 30, order_delivery_cost: 100}   # above 50 km
+          - {order_id: 10, order_status: FINISHED, store_id: 30, order_delivery_cost: 100}  # above 50 km
+          - {order_id: 11, order_status: CANCELED, store_id: 30, order_delivery_cost: 100}  # canceled
       - input: ref('int_order_delivery')
         rows:
           - {order_id: 1, delivered_trip_count: 1, delivery_distance_meters: 2000}
@@ -84,6 +85,7 @@ unit_tests:
           - {order_id: 8, delivered_trip_count: 0, delivery_distance_meters: 2500}
           - {order_id: 9, delivered_trip_count: 1, delivery_distance_meters: 60000}
           - {order_id: 10, delivered_trip_count: 1, delivery_distance_meters: 70000}
+          - {order_id: 11, delivered_trip_count: 1, delivery_distance_meters: 2500}
     expect:
       rows:
         - {hub_id: 1, distance_band_km: 0, estimated_delivery_cost: 10, estimate_level: overall}

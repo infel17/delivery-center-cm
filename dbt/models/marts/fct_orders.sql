@@ -93,14 +93,17 @@ joined as (
         order_delivery.delivered_trip_count,
         order_delivery.driver_count,
         order_delivery.delivery_distance_meters,
-        -- raw durations, minutes; negative = stages out of order [D3]
-        datediff('minute', orders.order_moment_created, orders.order_moment_accepted)
+        -- raw durations, minutes with decimals; negative = stages out of order [D3].
+        -- From seconds: datediff('minute') counts minute boundaries crossed, so 12:00:59 ->
+        -- 12:01:00 would be 1 minute and 12:00:00 -> 12:00:59 zero; 77% of orders are
+        -- accepted in under a minute, where that error is the whole measure.
+        datediff('second', orders.order_moment_created, orders.order_moment_accepted) / 60
             as raw_minutes_to_accept,
-        datediff('minute', orders.order_moment_accepted, orders.order_moment_ready)
+        datediff('second', orders.order_moment_accepted, orders.order_moment_ready) / 60
             as raw_minutes_to_ready,
-        datediff('minute', orders.order_moment_created, orders.order_moment_delivering)
+        datediff('second', orders.order_moment_created, orders.order_moment_delivering) / 60
             as raw_minutes_to_dispatch,
-        datediff('minute', orders.order_moment_created, orders.order_moment_finished)
+        datediff('second', orders.order_moment_created, orders.order_moment_finished) / 60
             as raw_minutes_to_finish
     from orders
     left join payments
@@ -131,10 +134,14 @@ final as (
         order_moment_finished,
 
         -- durations, minutes; null when a stage is missing or out of order [C4, D3]
-        iff(raw_minutes_to_accept >= 0, raw_minutes_to_accept, null) as minutes_to_accept,
-        iff(raw_minutes_to_ready >= 0, raw_minutes_to_ready, null) as minutes_to_ready,
-        iff(raw_minutes_to_dispatch >= 0, raw_minutes_to_dispatch, null) as minutes_to_dispatch,
-        iff(raw_minutes_to_finish >= 0, raw_minutes_to_finish, null) as minutes_to_finish,
+        iff(raw_minutes_to_accept >= 0, raw_minutes_to_accept, null)::number(10, 2)
+            as minutes_to_accept,
+        iff(raw_minutes_to_ready >= 0, raw_minutes_to_ready, null)::number(10, 2)
+            as minutes_to_ready,
+        iff(raw_minutes_to_dispatch >= 0, raw_minutes_to_dispatch, null)::number(10, 2)
+            as minutes_to_dispatch,
+        iff(raw_minutes_to_finish >= 0, raw_minutes_to_finish, null)::number(10, 2)
+            as minutes_to_finish,
 
         -- money, BRL
         order_amount,

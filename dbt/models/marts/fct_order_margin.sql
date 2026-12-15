@@ -9,6 +9,8 @@
 -- counts [D6]. The data-quality flags that depend on a var (amount outlier, implausible
 -- distance, long cycle) are here too, not in fct_orders: a new threshold then reaches
 -- every row on the next run, with no full refresh of the incremental table.
+-- plan_income_allocated carries the store plan income [A5] spread over the orders, so BI
+-- can add it to a cut with SUM(); it is not part of margin_before_commission.
 
 with
 
@@ -47,6 +49,7 @@ plausible as (
 estimated as (
     select
         plausible.*,
+        stores.store_plan_price,
         coalesce(
             cost_estimates.estimated_delivery_cost,
             overall_cost_estimate.overall_median_delivery_cost
@@ -70,8 +73,33 @@ costed as (
             when order_delivery_cost is not null then order_delivery_cost
             when delivered_trip_count > 0 then estimated_delivery_cost
             else 0
-        end as delivery_cost
+        end as delivery_cost,
+        -- the orders the main number counts: finished, closed, not an amount outlier [D6]
+        order_status = 'FINISHED'
+        and order_moment_finished is not null
+        and order_amount <= {{ var('order_amount_outlier_threshold') }} as is_in_headline_metric
     from estimated
+),
+
+-- Store plan income [A5], spread over the orders that earn it, so that SUM() in BI gives
+-- the plan income of any cut (city, channel, store, month). A store pays its plan for each
+-- local month with at least one headline order: price / that month's headline orders on
+-- each of them. Only real plans (var min_real_plan_price; 0.01 and 1.00 are test prices,
+-- S5), and only months the data covers from their first day: the 3 local hours of
+-- 2020-12-31 are not a billed month [C6].
+plan_allocated as (
+    select
+        *,
+        iff(
+            is_in_headline_metric
+            and store_plan_price >= {{ var('min_real_plan_price') }}
+            and date_trunc('month', order_date) >= '{{ var("date_spine_start") }}'::date,
+            store_plan_price / count_if(is_in_headline_metric) over (
+                partition by store_id, date_trunc('month', order_date)
+            ),
+            0
+        ) as plan_income_allocated
+    from costed
 ),
 
 final as (
@@ -102,6 +130,9 @@ final as (
         cast({{ distance_band_km('plausible_distance_meters') }} as number(38, 0))
             as distance_band_km,
 
+        -- store plan income, BRL, spread over the store-month's headline orders [A5]
+        cast(plan_income_allocated as number(18, 6)) as plan_income_allocated,
+
         -- flags
         order_delivery_cost is null and delivered_trip_count > 0 as is_delivery_cost_imputed,
         order_amount > {{ var('order_amount_outlier_threshold') }} as is_amount_outlier,
@@ -110,13 +141,14 @@ final as (
             as is_implausible_distance,
         -- created -> finished longer than var long_cycle_minutes (24 h) [T1, P2, D3]
         coalesce(minutes_to_finish > {{ var('long_cycle_minutes') }}, false) as is_long_cycle,
+        -- at least one DELIVERED trip: the base of delivery shares (pickups have none)
+        delivered_trip_count > 0 as has_delivered_trip,
         -- delivered, but the customer paid no delivery fee
         delivered_trip_count > 0 and order_delivery_fee = 0 as is_free_delivery,
-        -- the orders the main number counts: finished, closed, not an amount outlier [D6]
-        order_status = 'FINISHED'
-        and order_moment_finished is not null
-        and order_amount <= {{ var('order_amount_outlier_threshold') }} as is_in_headline_metric
-    from costed
+        -- no payment at all: the delivery fee in the margin was never received [G3]
+        has_no_payment,
+        is_in_headline_metric
+    from plan_allocated
 )
 
 select * from final
