@@ -1,5 +1,6 @@
 # CI: on every pull request into main, lint the SQL and build + test the whole dbt project
-# in a throwaway schema, then drop that schema. A second job lints and tests the Python
+# in a throwaway schema, then drop that schema. Incremental models start from a clone of
+# production, so the PR is tested against what it will merge into. A second job lints and tests the Python
 # loader; it needs no Snowflake.
 #
 # Logs in to Snowflake as the service user SVC_DBT (role TRANSFORMER) with its key pair.
@@ -52,6 +53,15 @@ jobs:
       - name: Create empty incremental models for unit tests
         working-directory: dbt
         run: dbt run --select "+config.materialized:incremental" --empty --target ci
+
+      # Then replace the empty incremental tables with clones of production's, so the build
+      # below runs the same incremental merge the deploy will: onto real state, with this
+      # PR's code. A new column, a changed type or a merge bug fails here, not in PROD.
+      # Zero-copy: nothing is copied, and PROD is only read.
+      - name: Clone the production incremental tables
+        working-directory: dbt
+        run: |
+          dbt run-operation clone_incremental_tables --args '{from_prod: true}' --target ci
 
       - name: Build and test (dbt build)
         working-directory: dbt

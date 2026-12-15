@@ -4,6 +4,10 @@
 # main is what runs in production: nobody runs dbt against PROD by hand. The code has
 # already passed ci.yml in its pull request; this run puts it live.
 #
+# Write-audit-publish (macros/write_audit_publish.sql): dbt builds into PROD.MARTS_WAP,
+# PROD.PII_WAP..., runs every data test there, and only a green build is published into
+# PROD.MARTS and PROD.PII. A failed test leaves Tableau on the last good version.
+#
 # Same login as ci.yml: SVC_DBT, role TRANSFORMER, key pair from the repo secrets.
 # PROD.MARTS and PROD.PII must exist first (snowflake/00_setup.sql creates them and
 # their grants), so dbt builds into schemas REPORTER and HR_ADMIN can already read.
@@ -32,6 +36,8 @@ jobs:
     env:
       SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
       DBT_PRIVATE_KEY_PASSPHRASE: ${{ secrets.DBT_PRIVATE_KEY_PASSPHRASE }}
+      # Every model and seed is built into <schema>_WAP (see generate_schema_name).
+      DBT_WAP_SUFFIX: wap
 
     steps:
       - name: Check out the code
@@ -56,12 +62,23 @@ jobs:
         continue-on-error: true
         run: dbt source freshness --target prod
 
-      # Unit tests are left out: they test the code, which ci.yml already did on the same
-      # commit, and they read nothing from PROD. Data tests still run, and a failing test
-      # stops everything downstream of the model it tests.
-      - name: Build and test (dbt build)
+      # Write: fct_orders must merge onto the live table, not start empty in MARTS_WAP.
+      - name: Clone the live incremental tables into the WAP schemas
+        working-directory: dbt
+        run: dbt run-operation clone_incremental_tables --target prod
+
+      # Audit. Unit tests are left out: they test the code, which ci.yml already did on the
+      # same commit. Data tests run, and any error or failed test (not a warning) fails the
+      # job, so the publish step below never runs.
+      - name: Build and test in the WAP schemas (dbt build)
         working-directory: dbt
         run: dbt build --target prod --exclude-resource-type unit_test
+
+      # Publish: each live table replaced by a zero-copy clone of the tested one; grants and
+      # masking policies stay on.
+      - name: Publish into PROD.MARTS and PROD.PII
+        working-directory: dbt
+        run: dbt run-operation wap_publish --target prod
 
       # manifest.json is the state of PROD after this deploy: kept for later comparison
       # (slim CI with state:modified), run_results.json for what passed and how long.

@@ -301,6 +301,32 @@ models:
                 max_percent: 0.5
               config:
                 severity: warn
+      - name: is_implausible_distance
+        data_type: boolean
+        description: >
+          Delivery distance above var max_plausible_delivery_meters (50 km), a data error;
+          delivery_distance_km and distance_band_km are null for it [R2, D2]. Warns above
+          0.5% of orders (0.17% in dev).
+        data_tests:
+          - not_null
+          - true_share_at_most:
+              arguments:
+                max_percent: 0.5
+              config:
+                severity: warn
+      - name: is_long_cycle
+        data_type: boolean
+        description: >
+          Created -> finished took longer than var long_cycle_minutes (24 h): flagged, not
+          removed; the margin uses no timestamps [T1, P2, D3]. Warns above 5% of orders
+          (2.6% in dev).
+        data_tests:
+          - not_null
+          - true_share_at_most:
+              arguments:
+                max_percent: 5
+              config:
+                severity: warn
       - name: is_delivery_cost_imputed
         data_type: boolean
         description: delivery_cost is an estimate, not from the source [D4]. Warns above 2% of orders (0.57% in dev).
@@ -476,7 +502,7 @@ models:
           meta: {pii: true, masking_policy: mask_string_full}
       - name: driver_age_band
         data_type: varchar
-        description: Age today in bands (18-24 ... 55+); the birth date itself is not exposed.
+        description: Age on 2021-05-08 (var date_spine_end, the end of the data) in bands (18-24 ... 55+); the birth date itself is not exposed.
         data_tests:
           - accepted_values:
               arguments:

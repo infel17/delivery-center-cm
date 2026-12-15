@@ -35,6 +35,12 @@ vars:
   # left out of the delivery cost estimates and of delivery_distance_km.
   max_plausible_delivery_meters: 50000
 
+  # Longest normal order cycle, created -> finished, minutes. finished is when the order
+  # is closed in the system, a median of 54 min after delivery but 23+ hours later for
+  # 10% of orders; the source's own cycle time reaches 107 days [T1, P2]. Longer cycles
+  # are flagged (is_long_cycle), not removed: the margin uses no timestamps.
+  long_cycle_minutes: 1440
+
   # dim_date window, local days; end is exclusive. 2020-12-31 = the first UTC orders in
   # Brazilian time; 2021-05-07 = the last finished time [T7, T8].
   date_spine_start: "2020-12-31"
@@ -42,6 +48,17 @@ vars:
 
   # Where snowflake/10_masking.sql creates the masking policies (macro apply_masking_policies).
   masking_policy_schema: admin.policies
+
+  # Write-audit-publish (deploy.yml): set, models are built into <schema>_<suffix> and
+  # published only after their tests pass. Empty everywhere else. See write_audit_publish.sql.
+  wap_schema_suffix: "{{ env_var('DBT_WAP_SUFFIX', '') }}"
+
+  # The production database: CI clones its incremental tables to test a merge onto real state.
+  prod_database: prod
+
+# Every data test's result, appended to <audit schema>.dbt_test_results: a data quality history.
+on-run-end:
+  - "{{ log_test_results(results) }}"
 
 models:
   delivery_center:
@@ -67,3 +84,10 @@ models:
 seeds:
   delivery_center:
     +schema: staging          # reference data sits next to the staging views it feeds
+
+data_tests:
+  delivery_center:
+    # In prod, the rows a test flags are kept in PROD.TEST_FAILURES (one table per test,
+    # replaced each run), so a warning can be investigated without rerunning its query.
+    +store_failures: "{{ target.name == 'prod' }}"
+    +schema: test_failures
