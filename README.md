@@ -159,8 +159,8 @@ PROD                    MARTS consumed live by Tableau as REPORTER; PII masked u
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every pull request into `main` | SQLFluff, then `dbt build` (unit and data tests, model contracts) in a throwaway `DEV.CI_PR_<n>` schema, dropped at the end. Required to merge. A second job runs ruff and pytest on the Python loader. |
-| `deploy.yml` | every merge into `main` | `dbt source freshness`, then `dbt build --target prod` into `PROD.MARTS` and `PROD.PII`. One deploy at a time. |
+| `ci.yml` | every pull request into `main` | SQLFluff, then `dbt build` (unit and data tests, model contracts) in a throwaway `DEV.CI_PR_<n>` schema, dropped at the end. `fct_orders` starts as a zero-copy clone of production's, so the PR's incremental merge runs on real state. Required to merge. A second job runs ruff and pytest on the Python loader. |
+| `deploy.yml` | every merge into `main` | `dbt source freshness`, then write-audit-publish: `dbt build --target prod` into `PROD.MARTS_WAP` / `PROD.PII_WAP`, and only if every test passes, each table is published into `PROD.MARTS` / `PROD.PII` as a zero-copy clone (grants and masks kept). Every test result is appended to `PROD.AUDIT.DBT_TEST_RESULTS`; failing rows are kept in `PROD.TEST_FAILURES`. One deploy at a time. |
 | `cleanup.yml` | nightly | drops `CI_*` schemas in `DEV` older than 24 hours that a killed run left behind. |
 
 Nobody runs dbt against `PROD` by hand: what is in `main` is what is in production.
