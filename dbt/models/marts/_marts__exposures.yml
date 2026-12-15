@@ -13,7 +13,8 @@ exposures:
       Tableau dashboard, connected live to PROD.MARTS as REPORTER. Answers the two
       business questions in the README: the break-even take rate, overall and by channel,
       city and store, and where Delivery Center leaves money on the table. The take rate is
-      a Tableau parameter applied to fct_order_margin.margin_before_commission [A4]. Reads
+      a Tableau parameter applied to fct_order_margin.margin_incl_plans (the margin with store
+      plan income) [A4, A5]. Reads
       no PII: dim_driver_pii is not part of it.
     owner:
       name: infel17

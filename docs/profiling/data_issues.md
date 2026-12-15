@@ -44,10 +44,12 @@ covers only 7% of the gap.
 **Decision:**
 ```
 margin_before_commission = delivery_fee − delivery_cost − payment_fee − voucher_dc   (dbt)
-contribution_margin      = take_rate × order_amount + margin_before_commission  (Tableau)
+margin_incl_plans        = margin_before_commission + store plan income (A5)  (dbt)
+contribution_margin      = take_rate × order_amount + margin_incl_plans        (Tableau)
 ```
-dbt stores only `margin_before_commission`. `take_rate` is a Tableau parameter,
-documented as an assumption, not a fact.
+dbt stores `margin_before_commission` and `margin_incl_plans` (the plan income spread
+over the orders, added 2026-12-15; the break-even uses it). `take_rate` is a Tableau
+parameter, documented as an assumption, not a fact.
 
 **Business question:** *what minimum take rate makes orders break even, and where is
 it highest?*
@@ -148,7 +150,7 @@ IDs here (G, T, P, M, R, S) never reuse a letter of [data_assumptions.md](../dat
 | S2 | Store names with trailing spaces | 887 of 951 | Low | `trim()` in staging. |
 | S3 | Store names shared by several store IDs | 148 names | Info | Chains or brands. Never join or group by name; always use `store_id`. |
 | S4 | Many stores share coordinates | 883 stores share coordinates with another store; 291 have exactly their hub's coordinates; 16 are null | Info | Expected: stores are shops inside a mall (hub). Use hub-level geography. The hub "HUBLESS SHOPPING" turned out to be 1 store with 5 orders: a tiny hub, not a special case. |
-| S5 | `store_plan_price` null or odd | 115 null; values 0.01 and 1.00 | Low | Not used per order (see the metric decision). Document it. |
+| S5 | `store_plan_price` null or odd | 115 null; 0.01 on 3 stores, 1.00 on 6 (one chain), 19.90 on 1 | Low | Not test data: busy, real stores (store 656: 2,283 finished orders at 0.01), so symbolic plans on special terms. Every price > 0 is a plan (A5); 0 or null = no plan. Checked 2026-12-15. |
 | S6 | Unused channel | 1 of 40 | Info | Fine for a dimension. |
 | S7 | Store coordinates far from the store's hub | median 86 m, p95 2.4 km, max 1,113 km (found 2026-12-13) | Low | Broken coordinates. Store coordinates aren't used; geography comes from the hub (E1). |
 

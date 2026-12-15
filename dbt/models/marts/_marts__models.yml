@@ -196,7 +196,8 @@ models:
       definition are always current. margin_before_commission = delivery fee - delivery
       cost - payment fee - voucher_dc [K1, K2]. The commission (take rate x order_amount)
       is not in the data and is applied in Tableau as a parameter [A4]. Break-even take
-      rate = -sum(margin_before_commission) / sum(order_amount), always as a ratio of sums.
+      rate = -sum(margin_incl_plans) / sum(order_amount), always as a ratio of sums:
+      margin_incl_plans adds the store plan income spread over the orders [A5].
       Every order stays in the table; is_in_headline_metric marks the ones the main
       number counts [D6].
     data_tests:
@@ -289,8 +290,8 @@ models:
       - name: plan_income_allocated
         data_type: number(18, 6)
         description: >
-          Store plan income, BRL, spread over the orders that earn it: a store with a real
-          plan (store_plan_price >= var min_real_plan_price, 29) pays it for each local month
+          Store plan income, BRL, spread over the orders that earn it: a store with a plan
+          (store_plan_price > 0, symbolic 0.01 and 1.00 included) pays it for each local month
           with at least one headline order, and each of that month's headline orders carries
           price / their count. SUM gives the plan income of any cut. 0 on orders out of the
           headline metric and in months the data doesn't cover from their first day [A5].
@@ -299,6 +300,15 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+      - name: margin_incl_plans
+        data_type: number(18, 6)
+        description: >
+          margin_before_commission + plan_income_allocated, BRL. The margin the totals and
+          the break-even take rate use: -sum(margin_incl_plans) / sum(order_amount). Not for
+          one order's economics (an order's plan share depends on how many orders its store
+          had that month): per-order views use margin_before_commission [A5].
+        data_tests:
+          - not_null
       - name: has_delivered_trip
         data_type: boolean
         description: At least one DELIVERED trip. The base of delivery shares such as the free-delivery share (pickups have no trip) [G4].
