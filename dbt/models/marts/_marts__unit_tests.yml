@@ -231,3 +231,44 @@ unit_tests:
         - {driver_id: 3, driver_modal: MOTOBOY, driver_type: FREELANCE, driver_city: null, is_shared_account: false, is_unknown_driver: false}
         - {driver_id: 4, driver_modal: MOTOBOY, driver_type: LOGISTIC OPERATOR, driver_city: RIO DE JANEIRO, is_shared_account: true, is_unknown_driver: false}
         - {driver_id: -1, driver_modal: UNKNOWN, driver_type: UNKNOWN, driver_city: null, is_shared_account: false, is_unknown_driver: true}
+
+  - name: test_dim_store_partner_tier
+    description: >
+      Partner tier by average headline orders per active month [A9], with the cuts set to
+      gold >= 3 and silver >= 2. Store 1: 3 orders in one month -> gold. Store 2: 4
+      orders over 2 months -> 2 a month, silver; its canceled order and its 2020-12-31
+      order (a month not covered from its first day, C6) don't count. Store 3: 1 order ->
+      bronze. Store 4: no order at all -> 0 and bronze, not dropped.
+    model: dim_store
+    overrides:
+      vars:
+        partner_tier_gold_min_monthly_orders: 3
+        partner_tier_silver_min_monthly_orders: 2
+    given:
+      - input: ref('stg_delivery_center__stores')
+        rows:
+          - {store_id: 1, hub_id: 100}
+          - {store_id: 2, hub_id: 100}
+          - {store_id: 3, hub_id: 100}
+          - {store_id: 4, hub_id: 100}
+      - input: ref('stg_delivery_center__hubs')
+        rows:
+          - {hub_id: 100, hub_city: CURITIBA}
+      - input: ref('fct_order_margin')
+        rows:
+          - {store_id: 1, order_date: "2021-02-01", is_in_headline_metric: true}
+          - {store_id: 1, order_date: "2021-02-10", is_in_headline_metric: true}
+          - {store_id: 1, order_date: "2021-02-20", is_in_headline_metric: true}
+          - {store_id: 2, order_date: "2021-02-01", is_in_headline_metric: true}
+          - {store_id: 2, order_date: "2021-02-02", is_in_headline_metric: true}
+          - {store_id: 2, order_date: "2021-03-01", is_in_headline_metric: true}
+          - {store_id: 2, order_date: "2021-03-02", is_in_headline_metric: true}
+          - {store_id: 2, order_date: "2021-03-03", is_in_headline_metric: false}
+          - {store_id: 2, order_date: "2020-12-31", is_in_headline_metric: true}
+          - {store_id: 3, order_date: "2021-04-01", is_in_headline_metric: true}
+    expect:
+      rows:
+        - {store_id: 1, headline_order_count: 3, active_month_count: 1, avg_monthly_orders: 3.0, partner_tier: gold}
+        - {store_id: 2, headline_order_count: 4, active_month_count: 2, avg_monthly_orders: 2.0, partner_tier: silver}
+        - {store_id: 3, headline_order_count: 1, active_month_count: 1, avg_monthly_orders: 1.0, partner_tier: bronze}
+        - {store_id: 4, headline_order_count: 0, active_month_count: 0, avg_monthly_orders: 0.0, partner_tier: bronze}

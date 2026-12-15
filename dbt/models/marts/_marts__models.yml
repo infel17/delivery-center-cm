@@ -409,6 +409,31 @@ models:
       - name: store_plan_price
         data_type: number(18, 2)
         description: Store subscription, BRL, assumed monthly; kept out of the per-order margin [A5, S5].
+      - name: headline_order_count
+        data_type: number(18, 0)
+        description: The store's orders in the headline metric, whole data period; 0 if none [A9].
+        data_tests:
+          - not_null
+      - name: active_month_count
+        data_type: number(18, 0)
+        description: Local months with at least one headline order, from the first full month [A9, C6].
+        data_tests:
+          - not_null
+      - name: avg_monthly_orders
+        data_type: number(12, 1)
+        description: headline_order_count / active_month_count; 0 for a store with no headline order [A9].
+      - name: partner_tier
+        data_type: varchar
+        description: >
+          gold, silver or bronze, by avg_monthly_orders against vars
+          partner_tier_gold_min_monthly_orders (750) and partner_tier_silver_min_monthly_orders
+          (250). Static over the whole period, so it knows a store's later volume: fine for a
+          diagnostic, not for a real billing rule [A9].
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['gold', 'silver', 'bronze']
       - name: hub_name
         data_type: varchar
         description: Mall name.
