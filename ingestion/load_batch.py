@@ -40,6 +40,7 @@ from datetime import date, datetime, time, timedelta
 
 from dotenv import load_dotenv
 
+from utils.pii_tags import tag_pii_columns
 from utils.snowflake_conn import connect_as_loader
 
 load_dotenv()  # before reading RAW_DATABASE and LOAD_BATCH_DAYS
@@ -120,6 +121,9 @@ def create_targets(cur, columns: dict[str, list[str]]) -> None:
         )]
         if existing != [*cols, "_loaded_at", "_batch_id"]:
             raise SystemExit(f"{TARGET}.{table} has different columns than {SOURCE}.{table}: run with --reset")
+        if table == "drivers_pii":
+            # masked by its tag before any row goes in; every run, so an older table gets it too
+            tag_pii_columns(cur, f"{TARGET}.{table}")
     cur.execute(f"""
         create table if not exists {LOG} (
             batch_id number(38, 0),

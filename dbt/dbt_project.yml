@@ -46,8 +46,9 @@ vars:
   date_spine_start: "2020-12-31"
   date_spine_end: "2021-05-08"
 
-  # Where snowflake/10_masking.sql creates the masking policies (macro apply_masking_policies).
-  masking_policy_schema: admin.policies
+  # The tag that masks modelled PII (snowflake/10_masking.sql); macro apply_pii_tags puts it
+  # on every column with meta.pii.
+  pii_tag: admin.policies.pii
 
   # Write-audit-publish (deploy.yml): set, models are built into <schema>_<suffix> and
   # published only after their tests pass. Empty everywhere else. See write_audit_publish.sql.

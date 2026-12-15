@@ -359,7 +359,9 @@ sources:
           ingestion/gen_drivers_pii.py (Faker pt_BR, fixed seed) [F3]. Not part of the Kaggle
           data: no real person is behind any row. It exists only to demonstrate hashing,
           masking and role-based access. Every column except driver_id is PII: hash or
-          mask it in staging, never select it raw downstream.
+          mask it in staging, never select it raw downstream. The loaders tag these columns
+          with admin.policies.pii_source, which masks them for every role but LOADER and
+          TRANSFORMER, and the PIX key for TRANSFORMER too (snowflake/10_masking.sql).
         config:
           meta:
             contains_pii: true

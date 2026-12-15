@@ -1,7 +1,7 @@
 {{
     config(
         schema='pii',
-        post_hook="{{ apply_masking_policies() }}",
+        post_hook="{{ apply_pii_tags() }}",
         grants={'select': ['reporter']} if target.name == 'prod' else {}
     )
 }}
@@ -10,8 +10,9 @@
 -- Built in its own schema, PII, not in MARTS: REPORTER gets every table in MARTS through
 -- future grants, which would expose this one before its masks are on.
 -- Here REPORTER gets SELECT from dbt (grants above), and dbt applies grants after the
--- post-hook has attached the masking policies (snowflake/10_masking.sql): REPORTER sees
--- name, phone and CPF masked, HR_ADMIN sees them as they are.
+-- post-hook has tagged the PII columns with admin.policies.pii, whose masking policy
+-- (snowflake/10_masking.sql) then applies: REPORTER sees name, phone and CPF masked,
+-- HR_ADMIN sees them as they are.
 -- Birth date is generalised to an age band; the email is already a salted hash; the PIX
 -- key never left RAW. No row for the unknown driver -1: there is no person behind it.
 

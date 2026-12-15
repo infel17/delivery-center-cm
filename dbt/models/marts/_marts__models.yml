@@ -465,8 +465,9 @@ models:
     description: >
       One row per driver: SYNTHETIC personal data (Faker) for the governance demo [F3].
       Built in the PII schema, not MARTS. REPORTER reads it with name, phone and CPF
-      masked; HR_ADMIN sees real values (snowflake/10_masking.sql). The policies are
-      attached by the post-hook apply_masking_policies from meta.masking_policy below.
+      masked; HR_ADMIN sees real values. The post-hook apply_pii_tags tags each column with
+      meta.pii with admin.policies.pii, and the tag's masking policy does the rest
+      (snowflake/10_masking.sql).
       No row for the unknown driver -1.
     config:
       meta:
@@ -486,7 +487,7 @@ models:
         data_type: varchar
         description: Full name. PII; masked unless HR_ADMIN.
         config:
-          meta: {pii: true, masking_policy: mask_string_full}
+          meta: {pii: name}
       - name: driver_email_hash
         data_type: varchar
         description: Salted sha2-256 of the email (hash_pii). Joinable, not readable.
@@ -494,12 +495,12 @@ models:
         data_type: varchar
         description: Brazilian mobile number. PII; all digits but the last 4 masked unless HR_ADMIN.
         config:
-          meta: {pii: true, masking_policy: mask_phone_partial}
+          meta: {pii: phone}
       - name: driver_cpf
         data_type: varchar
         description: CPF (Brazilian tax id). PII; masked unless HR_ADMIN.
         config:
-          meta: {pii: true, masking_policy: mask_string_full}
+          meta: {pii: cpf}
       - name: driver_age_band
         data_type: varchar
         description: Age on 2021-05-08 (var date_spine_end, the end of the data) in bands (18-24 ... 55+); the birth date itself is not exposed.

@@ -11,7 +11,7 @@
                   version, and the _WAP schemas keep the bad one to look at.
       3. publish  wap_publish replaces each live table with a zero-copy clone of the tested
                   one. COPY GRANTS keeps the grants of the table it replaces, and a clone keeps
-                  its masking policies, so the new table is never readable unmasked.
+                  its tags, and with them its masks, so the new table is never readable unmasked.
 
     Why clones, not ALTER SCHEMA ... SWAP WITH: a swap moves the schema-level grants with the
     schema, so REPORTER would lose PROD.MARTS. Each table is published atomically; the set of

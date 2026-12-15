@@ -127,7 +127,11 @@ Natural keys throughout: one source system with stable integer ids and no SCD2, 
 surrogate key would add nothing. `fct_orders` holds the order's facts (incremental
 `merge`); `fct_order_margin` holds the estimates and the metric, rebuilt every run.
 `dim_driver_pii` lives in its own schema, `PROD.PII`: REPORTER reads it with name, phone
-and CPF masked, HR_ADMIN sees real values (Snowflake masking policies, attached by dbt).
+and CPF masked, HR_ADMIN sees real values. Masking is tag-based: dbt tags the PII columns
+with `admin.policies.pii` and the tag's masking policy does the rest. The source PII in
+`RAW_SOURCE` and `RAW` carries `admin.policies.pii_source`: only the pipeline roles read it,
+and only LOADER reads the PIX key. Recovery with Time Travel:
+[docs/runbooks/time_travel.md](docs/runbooks/time_travel.md).
 
 ### Data flow
 
@@ -168,11 +172,11 @@ Nobody runs dbt against `PROD` by hand: what is in `main` is what is in producti
 ## Repo map
 
 ```
-snowflake/      account setup: roles, warehouse, databases, grants, masking policies
+snowflake/      account setup: roles, warehouse, databases, grants, PII tags and masking policies
 ingestion/      Python loaders + synthetic driver PII generator; tests in ingestion/tests
 dbt/            the dbt Core project (models, macros, tests, snapshots)
 .github/        CI on pull request, deploy on merge to main
-docs/           screenshots and profiling output
+docs/           assumptions, profiling output, runbooks, screenshots
 data/           Kaggle CSVs (gitignored)
 ```
 
