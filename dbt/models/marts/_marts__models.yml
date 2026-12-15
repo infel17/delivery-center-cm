@@ -82,16 +82,16 @@ models:
         data_type: timestamp_ntz
         description: Order closed in the system (not the handover), local time [C4]. Null = still open.
       - name: minutes_to_accept
-        data_type: number(38, 0)
+        data_type: number(10, 2)
         description: created -> accepted. Null if a stage is missing or out of order [D3, T9].
       - name: minutes_to_ready
-        data_type: number(38, 0)
+        data_type: number(10, 2)
         description: accepted -> ready. Null if a stage is missing or out of order.
       - name: minutes_to_dispatch
-        data_type: number(38, 0)
+        data_type: number(10, 2)
         description: created -> delivering, the main operations measure [C4]. Null if missing.
       - name: minutes_to_finish
-        data_type: number(38, 0)
+        data_type: number(10, 2)
         description: created -> finished. Null if missing or out of order.
       - name: order_amount
         data_type: number(18, 2)
@@ -286,6 +286,31 @@ models:
               arguments:
                 min_value: 0
                 max_value: 10
+      - name: plan_income_allocated
+        data_type: number(18, 6)
+        description: >
+          Store plan income, BRL, spread over the orders that earn it: a store with a real
+          plan (store_plan_price >= var min_real_plan_price, 29) pays it for each local month
+          with at least one headline order, and each of that month's headline orders carries
+          price / their count. SUM gives the plan income of any cut. 0 on orders out of the
+          headline metric and in months the data doesn't cover from their first day [A5].
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: has_delivered_trip
+        data_type: boolean
+        description: At least one DELIVERED trip. The base of delivery shares such as the free-delivery share (pickups have no trip) [G4].
+        data_tests:
+          - not_null
+      - name: has_no_payment
+        data_type: boolean
+        description: >
+          No payment row at all [G3]: the delivery fee in margin_before_commission was
+          never received. Copied from fct_orders. 1,694 finished orders.
+        data_tests:
+          - not_null
       - name: is_free_delivery
         data_type: boolean
         description: Delivered (at least one DELIVERED trip) and the customer paid no delivery fee.

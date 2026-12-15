@@ -30,6 +30,10 @@ vars:
   # [D4, M3]. See int_delivery_cost_estimates.
   delivery_cost_min_orders: 30
 
+  # Lowest store_plan_price that is a real plan: real plans are 29-49.90 BRL a month, 0.01
+  # and 1.00 are test prices [S5]. Used for the plan income (fct_order_margin) and in BI.
+  min_real_plan_price: 29
+
   # Longest plausible delivery: deliveries stay in the hub's city (p99 under 25 km), and
   # the few above 50 km reach thousands of km, data errors [R2]. Longer distances are
   # left out of the delivery cost estimates and of delivery_distance_km.

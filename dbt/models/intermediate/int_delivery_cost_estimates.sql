@@ -24,7 +24,9 @@ hubs as (
     select * from {{ ref('stg_delivery_center__hubs') }}
 ),
 
--- orders with a known cost and a delivered trip of a plausible distance [R2]
+-- finished orders with a known cost and a delivered trip of a plausible distance [R2].
+-- Canceled orders are left out: their cost is often a partial fare (median 6.00 against
+-- 7.38), and only finished orders get an imputed cost in the headline metric [C2].
 known_costs as (
     select
         stores.hub_id,
@@ -39,7 +41,8 @@ known_costs as (
     inner join hubs
         on stores.hub_id = hubs.hub_id
     where
-        orders.order_delivery_cost is not null
+        orders.order_status = 'FINISHED'
+        and orders.order_delivery_cost is not null
         and order_delivery.delivered_trip_count > 0
         and order_delivery.delivery_distance_meters <= {{ var('max_plausible_delivery_meters') }}
 ),
