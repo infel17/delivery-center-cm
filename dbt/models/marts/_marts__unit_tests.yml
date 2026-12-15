@@ -14,7 +14,8 @@ unit_tests:
       the overall median, not the 10+ km band. Order 1 took 25 h from
       created to finished -> is_long_cycle; order 2 took 1 h -> not. Order 4 has no
       payment. Orders 7-11: the store plan income spread over headline orders per month
-      [A5]; store 10's price 1.00 is a test price, so its orders carry 0.
+      [A5]; store 10's price 0 means no plan, so its orders carry 0. margin_incl_plans =
+      margin_before_commission + plan_income_allocated.
       margin_before_commission = delivery fee - delivery cost - payment fee - voucher_dc.
     model: fct_order_margin
     overrides:
@@ -39,7 +40,7 @@ unit_tests:
           - {order_id: 11, store_id: 20, order_date: "2020-12-31", has_no_payment: false, order_status: FINISHED, order_moment_finished: "2026-01-01 12:00:00", order_amount: 100, order_delivery_fee: 0, order_delivery_cost: 0, payment_fee: 0, voucher_dc_amount: 0, delivered_trip_count: 0}
       - input: ref('stg_delivery_center__stores')
         rows:
-          - {store_id: 10, hub_id: 1, store_plan_price: 1.00}  # a test price, not a plan
+          - {store_id: 10, hub_id: 1, store_plan_price: 0}  # 0 = no plan
           - {store_id: 20, hub_id: 1, store_plan_price: 40}
       - input: ref('int_delivery_cost_estimates')
         rows:
@@ -48,24 +49,24 @@ unit_tests:
     expect:
       rows:
         # 10 - 6 - 1 - 0
-        - {order_id: 1, plan_income_allocated: 0, has_delivered_trip: true, has_no_payment: false, delivery_cost: 6, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: true}
+        - {order_id: 1, plan_income_allocated: 0, margin_incl_plans: 3, has_delivered_trip: true, has_no_payment: false, delivery_cost: 6, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: true}
         # 5 - 7 (hub 1, band 2 km) - 0.5 - 2
-        - {order_id: 2, plan_income_allocated: 0, has_delivered_trip: true, has_no_payment: false, delivery_cost: 7, margin_before_commission: -4.5, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 2, plan_income_allocated: 0, margin_incl_plans: -4.5, has_delivered_trip: true, has_no_payment: false, delivery_cost: 7, margin_before_commission: -4.5, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: false}
         # nothing delivered, nothing paid to a driver; canceled -> out of the headline
-        - {order_id: 3, plan_income_allocated: 0, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 3, plan_income_allocated: 0, margin_incl_plans: 0, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
         # 10 - 8 (overall median: no distance, so no band) - 0 - 0
-        - {order_id: 4, plan_income_allocated: 0, has_delivered_trip: true, has_no_payment: true, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 4, plan_income_allocated: 0, margin_incl_plans: 2, has_delivered_trip: true, has_no_payment: true, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
         # 10 - 4 - 3 - 0; above the threshold -> outlier, out of the headline
-        - {order_id: 5, plan_income_allocated: 0, has_delivered_trip: true, has_no_payment: false, delivery_cost: 4, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: true, is_in_headline_metric: false, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 5, plan_income_allocated: 0, margin_incl_plans: 3, has_delivered_trip: true, has_no_payment: false, delivery_cost: 4, margin_before_commission: 3, is_delivery_cost_imputed: false, is_amount_outlier: true, is_in_headline_metric: false, distance_band_km: 2, is_implausible_distance: false, is_long_cycle: false}
         # 10 - 8 - 0 - 0; 70 km is a data error: flagged, no distance band, so the overall
         # median (8), not the 10+ km band's estimate (20) [R2]
-        - {order_id: 6, plan_income_allocated: 0, has_delivered_trip: true, has_no_payment: false, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: true, is_long_cycle: false}
+        - {order_id: 6, plan_income_allocated: 0, margin_incl_plans: 2, has_delivered_trip: true, has_no_payment: false, delivery_cost: 8, margin_before_commission: 2, is_delivery_cost_imputed: true, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: true, is_long_cycle: false}
         # plan income: store 20 (40 a month) over its headline orders per month
-        - {order_id: 7, plan_income_allocated: 20, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
-        - {order_id: 8, plan_income_allocated: 20, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
-        - {order_id: 9, plan_income_allocated: 0, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
-        - {order_id: 10, plan_income_allocated: 40, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
-        - {order_id: 11, plan_income_allocated: 0, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 7, plan_income_allocated: 20, margin_incl_plans: 20, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 8, plan_income_allocated: 20, margin_incl_plans: 20, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 9, plan_income_allocated: 0, margin_incl_plans: 0, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: false, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 10, plan_income_allocated: 40, margin_incl_plans: 40, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
+        - {order_id: 11, plan_income_allocated: 0, margin_incl_plans: 0, has_delivered_trip: false, has_no_payment: false, delivery_cost: 0, margin_before_commission: 0, is_delivery_cost_imputed: false, is_amount_outlier: false, is_in_headline_metric: true, distance_band_km: null, is_implausible_distance: false, is_long_cycle: false}
 
   - name: test_fct_orders_incremental_picks_changed_orders
     description: >

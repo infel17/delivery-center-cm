@@ -1,8 +1,8 @@
 -- One row per order: the margin Delivery Center makes or loses on it [K1, K2].
 --   margin_before_commission = delivery fee - delivery cost - payment fee - voucher_dc
 -- The commission (take rate x order_amount) is not in the data: Tableau applies it as a
--- parameter on top [A4]. Break-even take rate = -sum(margin_before_commission) /
--- sum(order_amount), always as a ratio of sums.
+-- parameter on top [A4]. Break-even take rate = -sum(margin_incl_plans) /
+-- sum(order_amount), always as a ratio of sums: store plan income included [A5].
 -- Built on fct_orders, as a table rebuilt every run: the delivery cost estimates and the
 -- metric definition here can change, and a rebuild keeps every row on the current version.
 -- Every order stays in the table; is_in_headline_metric says which ones the main number
@@ -10,7 +10,8 @@
 -- distance, long cycle) are here too, not in fct_orders: a new threshold then reaches
 -- every row on the next run, with no full refresh of the incremental table.
 -- plan_income_allocated carries the store plan income [A5] spread over the orders, so BI
--- can add it to a cut with SUM(); it is not part of margin_before_commission.
+-- can add it to a cut with SUM(). margin_incl_plans = margin_before_commission + it: the
+-- totals and the break-even take rate use it; per-order views keep margin_before_commission.
 
 with
 
@@ -84,15 +85,15 @@ costed as (
 -- Store plan income [A5], spread over the orders that earn it, so that SUM() in BI gives
 -- the plan income of any cut (city, channel, store, month). A store pays its plan for each
 -- local month with at least one headline order: price / that month's headline orders on
--- each of them. Only real plans (var min_real_plan_price; 0.01 and 1.00 are test prices,
--- S5), and only months the data covers from their first day: the 3 local hours of
--- 2020-12-31 are not a billed month [C6].
+-- each of them. Every price above 0 is a plan, symbolic ones included (0.01 and 1.00 are
+-- real, busy stores on special terms, S5); 0 or null = no plan. Only months the data
+-- covers from their first day: the 3 local hours of 2020-12-31 are not a billed month [C6].
 plan_allocated as (
     select
         *,
         iff(
             is_in_headline_metric
-            and store_plan_price >= {{ var('min_real_plan_price') }}
+            and store_plan_price > 0
             and date_trunc('month', order_date) >= '{{ var("date_spine_start") }}'::date,
             store_plan_price / count_if(is_in_headline_metric) over (
                 partition by store_id, date_trunc('month', order_date)
@@ -132,6 +133,16 @@ final as (
 
         -- store plan income, BRL, spread over the store-month's headline orders [A5]
         cast(plan_income_allocated as number(18, 6)) as plan_income_allocated,
+        -- the margin with plan income: what break-even and totals use. Not for one order's
+        -- economics: an order's plan share depends on how busy its store was that month
+        cast(
+            order_delivery_fee
+            - delivery_cost
+            - payment_fee
+            - voucher_dc_amount
+            + plan_income_allocated
+            as number(18, 6)
+        ) as margin_incl_plans,
 
         -- flags
         order_delivery_cost is null and delivered_trip_count > 0 as is_delivery_cost_imputed,

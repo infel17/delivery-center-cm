@@ -33,7 +33,7 @@ analytics model, and most of the work is in the gap between the two:
 | `payments`, `deliveries`: several rows per order | one row per order: payments summed, one driver picked, `delivery_count` kept |
 | Timestamps as text; date-part columns that disagree with them | parsed timestamps, `dim_date` |
 | Lifecycle stages with gaps and out-of-order values | accumulating snapshot: milestones, durations, anomaly flags |
-| No margin, and no commission column | `margin_before_commission` with explicit, documented assumptions (K1/K2); the take rate is a Tableau parameter on top |
+| No margin, and no commission column | `margin_before_commission` with explicit, documented assumptions (K1/K2), and `margin_incl_plans` with the store plan income spread over the orders (A5); the take rate is a Tableau parameter on top |
 | No driver city; shared operator accounts unmarked | `driver_city`, `is_shared_account` |
 | A static snapshot | incremental loads with late-arriving updates |
 
@@ -81,6 +81,7 @@ erDiagram
         int order_id PK
         number delivery_cost "imputed when missing"
         number margin_before_commission
+        number margin_incl_plans "plus store plan income"
         boolean is_in_headline_metric
     }
     dim_store {
