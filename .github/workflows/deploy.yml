@@ -18,6 +18,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:        # re-deploy by hand from the Actions tab
+    inputs:
+      full_refresh:
+        description: >-
+          Rebuild the incremental models from scratch (dbt --full-refresh), e.g. after rows
+          were removed from RAW: an incremental run never takes an order out
+          (docs/runbooks/time_travel.md).
+        type: boolean
+        default: false
 
 # One deploy at a time, and never cancel one halfway: two runs merging into fct_orders at
 # once could interleave. A newer merge waits for the running deploy, then runs.
@@ -72,7 +80,7 @@ jobs:
       # job, so the publish step below never runs.
       - name: Build and test in the WAP schemas (dbt build)
         working-directory: dbt
-        run: dbt build --target prod --exclude-resource-type unit_test
+        run: dbt build --target prod --exclude-resource-type unit_test ${{ inputs.full_refresh && '--full-refresh' || '' }}
 
       # Publish: each live table replaced by a zero-copy clone of the tested one; grants and
       # masking policies stay on.

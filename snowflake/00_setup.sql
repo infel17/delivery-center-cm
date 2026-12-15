@@ -13,7 +13,7 @@
 --   * the schema PROD.PII (driver personal data): masked for REPORTER, real for HR_ADMIN
 --   * the roles LOADER, TRANSFORMER, REPORTER and HR_ADMIN, with least-privilege grants
 --   * two service users (SVC_LOADER, SVC_DBT) for key-pair authentication
--- Masking policies come later, in 10_masking.sql.
+-- PII tags and their masking policies come later, in 10_masking.sql.
 -- =============================================================================
 
 use role accountadmin;
@@ -86,6 +86,12 @@ create database if not exists prod       comment = 'dbt production marts, read b
 create schema if not exists raw_source.delivery_center;
 create schema if not exists raw.delivery_center;
 
+-- Time Travel: RAW is the only layer that can't be rebuilt (in a real pipeline the source
+-- moves on), so it keeps 7 days of history instead of the default 1: a bad load or an
+-- accidental DELETE can be undone for a week. dbt's tables in DEV and PROD are transient
+-- (at most 1 day, no Fail-safe): they are rebuilt from RAW. See docs/runbooks/time_travel.md.
+alter database raw set data_retention_time_in_days = 7;
+
 
 -- -----------------------------------------------------------------------------
 -- 4. Roles (functional, least privilege)
@@ -149,8 +155,8 @@ grant select on future views  in schema prod.marts    to role reporter;
 
 -- PROD.PII: dim_driver_pii. Its own schema because REPORTER's future grants cover every
 -- table in MARTS, and would let it read a new table before its masks are on. Here REPORTER
--- gets only USAGE; dbt grants it SELECT on the table after attaching the masking policies
--- (10_masking.sql). HR_ADMIN reads everything, unmasked.
+-- gets only USAGE; dbt grants it SELECT on the table after tagging its PII columns, which
+-- masks them (10_masking.sql). HR_ADMIN reads everything, unmasked.
 create schema if not exists prod.pii comment = 'dbt: driver personal data, masked for REPORTER';
 alter schema prod.pii set comment = 'dbt: driver personal data, masked for REPORTER';
 grant ownership on schema prod.pii to role transformer copy current grants;

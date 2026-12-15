@@ -127,3 +127,18 @@ def test_payments_and_deliveries_come_only_with_a_new_order(selects, table):
 @pytest.mark.parametrize("table", load_batch.FULL_COPY)
 def test_small_tables_are_copied_whole(selects, table):
     assert selects[table] == f"select {', '.join(COLUMNS[table])} from {load_batch.SOURCE}.{table}"
+
+
+# --- PII tags ----------------------------------------------------------------------
+
+
+def test_every_pii_column_is_tagged_with_an_allowed_value():
+    from utils.pii_tags import DRIVERS_PII_COLUMNS, tag_pii_columns_sql
+
+    allowed = {"name", "email", "phone", "cpf", "birth_date", "payment_credential"}  # snowflake/10_masking.sql
+    assert set(DRIVERS_PII_COLUMNS.values()) <= allowed
+    assert DRIVERS_PII_COLUMNS["driver_pix_key"] == "payment_credential"  # TRANSFORMER must never read it
+
+    sql = tag_pii_columns_sql("raw.delivery_center.drivers_pii")
+    for column, value in DRIVERS_PII_COLUMNS.items():
+        assert f"column {column} set tag admin.policies.pii_source = '{value}'" in sql

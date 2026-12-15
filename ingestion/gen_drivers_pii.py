@@ -29,6 +29,7 @@ from dotenv import load_dotenv
 from faker import Faker
 from snowflake.connector.pandas_tools import write_pandas
 
+from utils.pii_tags import tag_pii_columns
 from utils.snowflake_conn import connect_as_loader
 
 TARGET = "raw_source.delivery_center"
@@ -90,6 +91,8 @@ def main() -> int:
                 _loaded_at timestamp_ntz  -- UTC, same as every RAW_SOURCE table
             ) comment = 'SYNTHETIC personal data (Faker) for existing drivers; demo of PII governance'
         """)
+        # CREATE OR REPLACE drops the tags: put them back before any row goes in
+        tag_pii_columns(cur, f"{TARGET}.{TABLE}")
         ok, _, rows, _ = write_pandas(con, df, TABLE.upper(), database="RAW_SOURCE",
                                       schema="DELIVERY_CENTER")
         loaded = cur.execute(f"select count(*) from {TARGET}.{TABLE}").fetchone()[0]
