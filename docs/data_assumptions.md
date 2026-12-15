@@ -23,6 +23,7 @@ by ID. Evidence is in [profiling/data_issues.md](profiling/data_issues.md).
 | A6 | Money | Only `PAID` payments count. `CHARGEBACK` and `AWAITING` are excluded. | ⚙️ Decision | |
 | A7 | Money | All amounts are in BRL. | 🟡 Brazilian company, currency not stated | |
 | A8 | Scope | The metric is contribution margin, not net profit. Fixed costs (hub rent, staff, marketing) aren't in the data and aren't modelled. | ⚙️ Scope decision | |
+| A9 | Money | A store's partner tier (`dim_store.partner_tier`) is set by its average headline orders per active month over the whole data period: gold ≥ 750, silver ≥ 250, bronze below (vars `partner_tier_*_min_monthly_orders`). Active months count from the first full month (C6). Static, so a store's tier uses its later volume too: a real scheme would use the previous months only. The tiers differ in cost to serve (break-even ~1% gold, ~7% silver, ~4% bronze), so Tableau can set a commission per tier (decided 2026-12-15). | ⚙️ Decision | |
 | B1 | Grain | `order_id` = `payment_order_id` = `delivery_order_id`. | ✅ 100% of rows | |
 | B2 | Grain | Several payments on one order are summed per order before joining (split payment, e.g. ONLINE + VOUCHER). | ✅ / ⚙️ | |
 | B3 | Grain | Several deliveries on one order = one order split into several trips, not an address change or a reassignment. Cost is already per order, and distance is taken once (not summed). | ✅ Mostly: identical distances, mostly all DELIVERED | |
