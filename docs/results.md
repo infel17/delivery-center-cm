@@ -105,7 +105,7 @@ from −3.32 BRL in early January to −4.29 at the end of March, then falls bac
 
 ### By city
 
-| City | Share of GMV | Free-delivery share of orders | Average order, BRL | Break-even commission |
+| City | Share of GMV | Free-delivery share of deliveries | Average order, BRL | Break-even commission |
 |---|---|---|---|---|
 | **Curitiba** | 6% | 70% | 67.7 | **8.59%** |
 | Porto Alegre | 8% | 35% | 82.4 | 4.65% |
@@ -196,9 +196,10 @@ Silver more than six times that, because of its free deliveries.
 
 **Free-delivery allowance:** Gold's 200 and Bronze's 20 cover a typical store of the tier
 (75% and 84% of store-months stay within them; the median store gives 2 and 1 free
-deliveries a month), while Silver's 50 is set below its typical store (median 222)
-because Silver's free deliveries are its loss, so Delivery Center pays for 16% of their
-cost and the first step lands near zero.
+deliveries a month), while Silver's 50 is set below its typical store (median 222 a
+month across all Silver stores, 255 for those on a plan) because Silver's free
+deliveries are its loss, so Delivery Center pays for 16% of their cost and the
+first step lands near zero.
 
 **Top-up:** packs of +50, +100 or +300 free deliveries (Silver R$350 / R$700 / R$2,100;
 Gold and Bronze R$425 / R$850 / R$2,550), prepaid, within 6 km; unused deliveries don't
@@ -274,6 +275,7 @@ What the forecast does not capture.
   (A9). A real scheme would use the previous months only.
 - Tier review rules (how often, what happens when a store drops below a threshold) are
   still to be defined.
-- 1,324 finished orders in the break-even have no payment, yet their delivery fee
-  (5.8K BRL) counts as income (G3); treating it as never received raises the 3.37% by
-  0.02 pp, and dropping those orders by less than 0.01 pp.
+- 1,694 finished orders in the break-even have no payment (all of them: none
+  are outliers or outside January to April), yet their delivery fee (7.0K BRL) counts
+  as income (G3); treating it as never received raises the 3.37% by 0.02 pp, and
+  dropping those orders by less than 0.01 pp.
