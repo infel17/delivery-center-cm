@@ -35,6 +35,17 @@ Full write-up, with the sizes, forecast, risks and limits: [docs/results.md](doc
   if stores buy a top-up for every free delivery above the allowance (95% interval over
   stores: +247K to +630K).
 
+### Dashboard
+
+The Tableau workbook reads `PROD.MARTS` live as REPORTER, so it isn't published; these
+are screenshots of three of its five pages, January to April 2021, all filters open.
+
+![Overview: orders, order value, revenue, cost and margin; orders and margin per week; an average order](docs/screenshots/01_overview.png)
+
+![Commission: break-even commission by channel type, city, store segment, channel and partner tier](docs/screenshots/02_commission.png)
+
+![Recommendation: the first step and the full system, and the terms per partner tier](docs/screenshots/03_recommendation.png)
+
 ---
 
 ## Why this dataset
@@ -194,7 +205,7 @@ snowflake/      account setup: roles, warehouse, databases, grants, PII tags and
 ingestion/      Python loaders + synthetic driver PII generator; tests in ingestion/tests
 dbt/            the dbt Core project (models, macros, tests, snapshots)
 .github/        CI on pull request, deploy on merge to main
-docs/           results, assumptions, profiling output, runbooks
+docs/           results, assumptions, profiling output, runbooks, dashboard screenshots
 data/           Kaggle CSVs (gitignored)
 ```
 
@@ -240,5 +251,5 @@ About 15 minutes per area, with where each piece of evidence lives.
 | Modeling & Architecture | The gap between the source and the model; the star schema and its grain (one row per order, payments summed, one driver picked); natural keys; facts split from estimates (`fct_orders` vs `fct_order_margin`); the metric definition and its assumptions | [Why this dataset](#why-this-dataset), [Star schema](#star-schema-marts), [docs/profiling/data_issues.md](docs/profiling/data_issues.md), [docs/data_assumptions.md](docs/data_assumptions.md) |
 | Transformation | Staging → intermediate → marts; the payment fan-out fix; the accumulating snapshot with milestones and anomaly flags; delivery cost imputation; incremental `merge` with late-arriving updates; unit tests, contracts and the reconciliation test | [dbt/models/](dbt/models/), [int_payments_per_order.sql](dbt/models/intermediate/int_payments_per_order.sql), [fct_orders.sql](dbt/models/marts/fct_orders.sql), [fct_order_margin.sql](dbt/models/marts/fct_order_margin.sql), [_marts__unit_tests.yml](dbt/models/marts/_marts__unit_tests.yml), [assert_fct_orders_reconciles.sql](dbt/tests/assert_fct_orders_reconciles.sql) |
 | Governance | Roles and grants; PII hashed in staging; tag-based masking (REPORTER sees masked, HR_ADMIN sees real values) in `PROD.PII`; source PII readable only by pipeline roles; the dashboard reads no PII; Time Travel recovery | [snowflake/00_setup.sql](snowflake/00_setup.sql), [10_masking.sql](snowflake/10_masking.sql), [20_pii_hash.sql](snowflake/20_pii_hash.sql), [apply_pii_tags.sql](dbt/macros/apply_pii_tags.sql), [_marts__exposures.yml](dbt/models/marts/_marts__exposures.yml), [docs/runbooks/time_travel.md](docs/runbooks/time_travel.md) |
-| Data Insight | The break-even commission overall and by city, channel and partner tier; where the 1.16M loss comes from; the per-tier proposal and its forecast, risks and limits | Tableau dashboard (live on `PROD.MARTS`), [docs/results.md](docs/results.md) |
+| Data Insight | The break-even commission overall and by city, channel and partner tier; where the 1.16M loss comes from; the per-tier proposal and its forecast, risks and limits | Tableau dashboard (live on `PROD.MARTS`; [screenshots](#dashboard)), [docs/results.md](docs/results.md) |
 | DataOps | A pull request through CI (SQLFluff, `dbt build` in a throwaway schema cloned from production, ruff, pytest); deploy with write-audit-publish; test results in `PROD.AUDIT`; nightly cleanup; source freshness | [.github/workflows/](.github/workflows/), [write_audit_publish.sql](dbt/macros/write_audit_publish.sql), [log_test_results.sql](dbt/macros/log_test_results.sql), [ingestion/load_batch.py](ingestion/load_batch.py) |
