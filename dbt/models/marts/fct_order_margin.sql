@@ -12,6 +12,9 @@
 -- plan_income_allocated carries the store plan income [A5] spread over the orders, so BI
 -- can add it to a cut with SUM(). margin_incl_plans = margin_before_commission + it: the
 -- totals and the break-even take rate use it; per-order views keep margin_before_commission.
+-- free_delivery_seq_in_store_month and distance_band_avg_delivery_cost are the facts the
+-- monetization forecast needs and BI can't compute: which free deliveries fall above a
+-- monthly free-delivery allowance, and the courier cost a minimum delivery fee would match.
 
 with
 
@@ -103,6 +106,37 @@ plan_allocated as (
     from costed
 ),
 
+-- Which free delivery of its store's month an order is, in time order: an allowance of N
+-- free deliveries a store a month leaves every order with a number above N to the store or
+-- the customer. Headline orders only, like the margin. The band average courier cost
+-- (headline orders with a plausible distance) is what a minimum fee "at the courier cost"
+-- would be.
+sequenced as (
+    select
+        *,
+        iff(
+            is_in_headline_metric and delivered_trip_count > 0 and order_delivery_fee = 0,
+            row_number() over (
+                partition by
+                    store_id,
+                    date_trunc('month', order_date),
+                    is_in_headline_metric and delivered_trip_count > 0 and order_delivery_fee = 0
+                order by order_moment_created, order_id
+            ),
+            null
+        ) as free_delivery_seq_in_store_month,
+        avg(
+            iff(
+                is_in_headline_metric and plausible_distance_meters is not null,
+                delivery_cost,
+                null
+            )
+        ) over (
+            partition by {{ distance_band_km('plausible_distance_meters') }}
+        ) as distance_band_avg_delivery_cost
+    from plan_allocated
+),
+
 final as (
     select
         -- ids and the keys the margin is cut by, so it can be read without a join
@@ -144,6 +178,10 @@ final as (
             as number(18, 6)
         ) as margin_incl_plans,
 
+        -- monetization forecast inputs (see sequenced)
+        cast(free_delivery_seq_in_store_month as number(38, 0)) as free_delivery_seq_in_store_month,
+        cast(distance_band_avg_delivery_cost as number(18, 6)) as distance_band_avg_delivery_cost,
+
         -- flags
         order_delivery_cost is null and delivered_trip_count > 0 as is_delivery_cost_imputed,
         order_amount > {{ var('order_amount_outlier_threshold') }} as is_amount_outlier,
@@ -159,7 +197,7 @@ final as (
         -- no payment at all: the delivery fee in the margin was never received [G3]
         has_no_payment,
         is_in_headline_metric
-    from plan_allocated
+    from sequenced
 )
 
 select * from final
