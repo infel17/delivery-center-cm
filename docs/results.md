@@ -6,7 +6,8 @@ should change.
 **Summary**
 
 - **Break-even commission is 3.37%.** Without commission, orders lose 1.16M BRL on 34.53M
-  of order value (Jan-Apr 2021): 3.22% on marketplaces, 4.00% on own channels.
+  of order value (Jan-Apr 2021): 3.22% on marketplaces, 4.00% on own channels. It is
+  highest in Curitiba (8.59%), where 70% of deliveries are free.
 - **Free delivery is the main cause.** Delivery Center pays 935K for couriers on free
   deliveries; paid deliveries already earn +470K above the courier cost.
 - **One rate doesn't fit everyone.** Gold stores break even at 1.13% commission, Silver at
@@ -15,11 +16,12 @@ should change.
   of free deliveries paid by Delivery Center (200 / 50 / 20), above it a top-up the store
   buys (R$7.00 a delivery for Silver, R$8.50 for Gold and Bronze), today's plans end, a km
   charge above 6 km.
-- **Forecast:** under these terms January to April 2021 would have earned **+433K BRL**
-  (about +108K a month; 95% interval +247K to +630K).
+- **Forecast:** under these terms, and if stores buy a top-up for every free delivery
+  above the allowance, January to April 2021 would have earned **+433K BRL** (about +108K
+  a month; 95% interval over stores: +247K to +630K).
 - **Main risk:** Silver stores pay much more for the free deliveries they give, and some
-  may leave. Keeping today's terms is riskier: without stricter terms orders most likely
-  never pay for themselves.
+  may leave. Keeping today's terms is riskier: with no commission and no limit on free
+  deliveries, orders lose 3.37% of GMV.
 
 ## 1. About Delivery Center
 
@@ -61,7 +63,7 @@ Find out whether Delivery Center's orders pay for themselves, and what to change
 they don't. Two questions:
 
 1. **Break-even commission:** what minimum commission makes orders break even, and where
-   (channel, partner tier, store) is it highest?
+   (city, channel, partner tier, store) is it highest?
 2. **Monetization:** where does Delivery Center leave money on the table, and what
    should it change? Each change needs evidence, a size and a forecast of what it would
    have earned.
@@ -100,6 +102,20 @@ commission at which Delivery Center breaks even.
 By week it moves between 2.89% and 3.84% with no clear trend. The loss per order grows
 from −3.32 BRL in early January to −4.29 at the end of March, then falls back to −3.1 to
 −3.5 in April: bigger baskets in March hold the rate down.
+
+### By city
+
+| City | Share of GMV | Free-delivery share of orders | Average order, BRL | Break-even commission |
+|---|---|---|---|---|
+| **Curitiba** | 6% | 70% | 67.7 | **8.59%** |
+| Porto Alegre | 8% | 35% | 82.4 | 4.65% |
+| São Paulo | 52% | 37% | 113.6 | 3.07% |
+| Rio de Janeiro | 34% | 25% | 89.8 | 2.71% |
+
+Curitiba needs the highest commission: 70% of its deliveries are free (the customer pays
+on average 2.30 BRL a delivery against a 7.37 BRL courier) and its baskets are the
+smallest, so a percentage of the order value covers less of the courier. The cause is the
+same as overall, free delivery, only stronger; it is a small market (6% of GMV).
 
 ### Where the 1.16M comes from
 
@@ -157,7 +173,9 @@ Silver more than six times that, because of its free deliveries.
 
 ### Principles
 
-- The best terms go to Gold and to new stores.
+- Gold gets the lowest commission and the largest free-delivery allowance; new stores get
+  Gold's commission for their first three months. The top-up price follows each tier's
+  delivery cost, not its tier.
 - Delivery Center pays for a fixed number of free deliveries per store a month. Above
   that, free delivery is the store's own promotion: the store buys a top-up or the
   customer pays.
@@ -176,6 +194,12 @@ Silver more than six times that, because of its free deliveries.
 | Today's store plans | end | end | end | end |
 | Bank fees | Delivery Center | Delivery Center | Delivery Center | Delivery Center |
 
+**Free-delivery allowance:** Gold's 200 and Bronze's 20 cover a typical store of the tier
+(75% and 84% of store-months stay within them; the median store gives 2 and 1 free
+deliveries a month), while Silver's 50 is set below its typical store (median 222)
+because Silver's free deliveries are its loss, so Delivery Center pays for 16% of their
+cost and the first step lands near zero.
+
 **Top-up:** packs of +50, +100 or +300 free deliveries (Silver R$350 / R$700 / R$2,100;
 Gold and Bronze R$425 / R$850 / R$2,550), prepaid, within 6 km; unused deliveries don't
 carry over. Each tier's price sits between the courier cost of these deliveries and the
@@ -183,11 +207,17 @@ fee its customers usually pay, so a free delivery never costs the store more tha
 one: Silver R$7.00 (courier 7.07, usual fee 7.12), Bronze R$8.50 (courier 8.03, usual fee
 8.89), Gold R$8.50 (courier 7.62, usual fee 10.58).
 
+Gold pays more per top-up than Silver because its deliveries cost more, but it saves the
+most against the usual fee: R$2.08 a delivery (about 20%), against R$0.12 for Silver and
+R$0.39 for Bronze. One price for all tiers would break a rule: R$7.00 is below Gold's
+courier cost, and R$8.50 is above the fee Silver customers usually pay.
+
 ### Rollout
 
 - **First step:** every tier gets its free-delivery allowance (Gold 200, Silver 50,
   Bronze 20) and the top-up; Silver and Bronze get their commission; new stores pay 2% for
-  their first three months; plans end. Gold's commission stays as it is.
+  their first three months; plans end. Gold pays no commission yet (0%, as we assume for
+  today, A4).
 - **Full system:** add Gold's 2%, the minimum delivery fee and the km charge above 6 km.
 
 ### Forecast
@@ -207,11 +237,10 @@ deliveries above it, +150K in top-ups), so Silver and Bronze can keep a lower ra
 
 ### Risks
 
-The stricter terms carry real risks. Keeping today's terms is not the safe option,
-though: before commission orders lose 3.37% of GMV, Silver would need a 7.26% commission
-to break even, and Delivery Center pays for promotions that stores decide on. Without
-stricter terms orders most likely never pay for themselves, so these risks are to be
-managed, not a reason to stay where we are.
+The new terms carry real risks. Keeping today's terms is not the safe option, though:
+with no commission and no limit on free deliveries, orders lose 3.37% of GMV, Silver
+would need a 7.26% commission to break even, and Delivery Center pays for promotions that
+stores decide on. These risks are to be managed, not a reason to stay where we are.
 
 - **Silver stores pay much more.** A typical Silver store on a plan gives ~255 free
   deliveries a month and pays ~45 BRL for its plan. Under the new terms it would pay
@@ -245,3 +274,6 @@ What the forecast does not capture.
   (A9). A real scheme would use the previous months only.
 - Tier review rules (how often, what happens when a store drops below a threshold) are
   still to be defined.
+- 1,324 finished orders in the break-even have no payment, yet their delivery fee
+  (5.8K BRL) counts as income (G3); treating it as never received raises the 3.37% by
+  0.02 pp, and dropping those orders by less than 0.01 pp.
