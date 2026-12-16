@@ -53,8 +53,9 @@ parameter, documented as an assumption, not a fact.
 
 **Business question:** *what minimum take rate makes orders break even, and where is
 it highest?*
-- Overall: ≈3.4%.
-- By city: Curitiba 8.8%, Porto Alegre 4.7%, São Paulo 3.1%, Rio 2.7%.
+- Overall: 3.37% with store plan income (3.60% without), recomputed 2026-12-15 with the
+  current rules (D1 threshold, D4 imputation, A5 plans).
+- By city: Curitiba 8.6%, Porto Alegre 4.7%, São Paulo 3.1%, Rio 2.7%.
 
 **Sensitivity:**
 - The data-quality decisions below (outliers, missing costs, canceled orders) move
@@ -62,7 +63,7 @@ it highest?*
 - **Our assumption: Delivery Center pays the card fees (`payment_fee`) itself.**
   Payments are made to Delivery Center, so it is the merchant on the card
   transaction. The data doesn't say whether the fee is passed on to the store. If
-  the store paid them, the break-even would be 1.25%.
+  the store paid them, the break-even would be 1.24%.
 - **Our assumption: vouchers are funded by their issuer.** Only `VOUCHER_DC` counts
   as a Delivery Center cost. If Delivery Center funded every plain `VOUCHER`
   payment, the break-even would be about 2 pp higher.
