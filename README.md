@@ -14,9 +14,26 @@ policies, shipped through GitHub Actions, and surfaced in Tableau.
    each with evidence and a size. The sizes assume customers and stores behave the same
    after a change, so they are upper bounds to be tested, not optimized prices.
 
-> Status: ingestion, dbt (staging, intermediate, marts), governance (roles, masking,
-> PII hashing) and CI/CD are done and run in PROD. Next: the Tableau dashboard and the
-> answers to the business questions.
+> Status: done. Ingestion, dbt (staging, intermediate, marts), governance (roles, masking,
+> PII hashing) and CI/CD run in PROD; the Tableau dashboard reads `PROD.MARTS` live as
+> REPORTER. The answers to both questions are in [docs/results.md](docs/results.md).
+
+## Results
+
+Full write-up, with the sizes, forecast, risks and limits: [docs/results.md](docs/results.md).
+
+- **Break-even commission is 3.37% of order value.** Without commission, orders lose
+  1.16M BRL on 34.53M of order value (Jan-Apr 2021). It is highest in Curitiba (8.59%),
+  where 70% of deliveries are free.
+- **Free delivery is the main cause.** Delivery Center pays 935K for couriers on free
+  deliveries; paid deliveries already earn +470K above the courier cost.
+- **One rate doesn't fit everyone.** Gold stores break even at 1.13%, Silver at 7.26%,
+  Bronze at 3.94%.
+- **Proposal:** a commission per partner tier (2% / 3% / 3.5%), a monthly allowance of
+  free deliveries paid by Delivery Center (200 / 50 / 20) with paid top-ups above it, and
+  a km charge above 6 km. Under these terms Jan-Apr 2021 would have earned **+433K BRL**
+  if stores buy a top-up for every free delivery above the allowance (95% interval over
+  stores: +247K to +630K).
 
 ---
 
@@ -177,7 +194,7 @@ snowflake/      account setup: roles, warehouse, databases, grants, PII tags and
 ingestion/      Python loaders + synthetic driver PII generator; tests in ingestion/tests
 dbt/            the dbt Core project (models, macros, tests, snapshots)
 .github/        CI on pull request, deploy on merge to main
-docs/           assumptions, profiling output, runbooks, screenshots
+docs/           results, assumptions, profiling output, runbooks
 data/           Kaggle CSVs (gitignored)
 ```
 
@@ -216,12 +233,12 @@ pytest
 
 ## Demo plan
 
-<!-- TODO Day 5: 15 minutes per scored area, with where each piece of evidence lives -->
+About 15 minutes per area, with where each piece of evidence lives.
 
 | Area | What to show | Where |
 |---|---|---|
-| Modeling & Architecture | | |
-| Transformation | | |
-| Governance | | |
-| Data Insight | | |
-| DataOps | | |
+| Modeling & Architecture | The gap between the source and the model; the star schema and its grain (one row per order, payments summed, one driver picked); natural keys; facts split from estimates (`fct_orders` vs `fct_order_margin`); the metric definition and its assumptions | [Why this dataset](#why-this-dataset), [Star schema](#star-schema-marts), [docs/profiling/data_issues.md](docs/profiling/data_issues.md), [docs/data_assumptions.md](docs/data_assumptions.md) |
+| Transformation | Staging → intermediate → marts; the payment fan-out fix; the accumulating snapshot with milestones and anomaly flags; delivery cost imputation; incremental `merge` with late-arriving updates; unit tests, contracts and the reconciliation test | [dbt/models/](dbt/models/), [int_payments_per_order.sql](dbt/models/intermediate/int_payments_per_order.sql), [fct_orders.sql](dbt/models/marts/fct_orders.sql), [fct_order_margin.sql](dbt/models/marts/fct_order_margin.sql), [_marts__unit_tests.yml](dbt/models/marts/_marts__unit_tests.yml), [assert_fct_orders_reconciles.sql](dbt/tests/assert_fct_orders_reconciles.sql) |
+| Governance | Roles and grants; PII hashed in staging; tag-based masking (REPORTER sees masked, HR_ADMIN sees real values) in `PROD.PII`; source PII readable only by pipeline roles; the dashboard reads no PII; Time Travel recovery | [snowflake/00_setup.sql](snowflake/00_setup.sql), [10_masking.sql](snowflake/10_masking.sql), [20_pii_hash.sql](snowflake/20_pii_hash.sql), [apply_pii_tags.sql](dbt/macros/apply_pii_tags.sql), [_marts__exposures.yml](dbt/models/marts/_marts__exposures.yml), [docs/runbooks/time_travel.md](docs/runbooks/time_travel.md) |
+| Data Insight | The break-even commission overall and by city, channel and partner tier; where the 1.16M loss comes from; the per-tier proposal and its forecast, risks and limits | Tableau dashboard (live on `PROD.MARTS`), [docs/results.md](docs/results.md) |
+| DataOps | A pull request through CI (SQLFluff, `dbt build` in a throwaway schema cloned from production, ruff, pytest); deploy with write-audit-publish; test results in `PROD.AUDIT`; nightly cleanup; source freshness | [.github/workflows/](.github/workflows/), [write_audit_publish.sql](dbt/macros/write_audit_publish.sql), [log_test_results.sql](dbt/macros/log_test_results.sql), [ingestion/load_batch.py](ingestion/load_batch.py) |
