@@ -30,6 +30,16 @@ store_volume as (
     group by store_id
 ),
 
+-- the store's first order of any status: when it started with Delivery Center, so a
+-- forecast can give new stores introductory terms
+store_first_order as (
+    select
+        store_id,
+        min(order_date) as first_order_date
+    from {{ ref('fct_order_margin') }}
+    group by store_id
+),
+
 final as (
     select
         -- ids
@@ -56,6 +66,7 @@ final as (
                 then 'silver'
             else 'bronze'
         end as partner_tier,
+        store_first_order.first_order_date,
 
         -- hub
         hubs.hub_name,
@@ -68,6 +79,8 @@ final as (
         on stores.hub_id = hubs.hub_id
     left join store_volume  -- stores with no headline order: 0 orders, bronze
         on stores.store_id = store_volume.store_id
+    left join store_first_order  -- stores with no order: null
+        on stores.store_id = store_first_order.store_id
 )
 
 select * from final

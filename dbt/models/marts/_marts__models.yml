@@ -309,6 +309,23 @@ models:
           had that month): per-order views use margin_before_commission [A5].
         data_tests:
           - not_null
+      - name: free_delivery_seq_in_store_month
+        data_type: number(38, 0)
+        description: >
+          On a headline free delivery: which free delivery of its store and local month it
+          is, in time order (1 = the first). Null on every other order. With an allowance
+          of N free deliveries per store a month, the orders above N are the ones the store
+          or the customer would pay for (monetization forecast).
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+      - name: distance_band_avg_delivery_cost
+        data_type: number(18, 6)
+        description: >
+          Average delivery_cost of headline orders in the order's distance_band_km, BRL:
+          the courier cost a minimum delivery fee would match. Null when distance_band_km
+          is null.
       - name: has_delivered_trip
         data_type: boolean
         description: At least one DELIVERED trip. The base of delivery shares such as the free-delivery share (pickups have no trip) [G4].
@@ -434,6 +451,12 @@ models:
           - accepted_values:
               arguments:
                 values: ['gold', 'silver', 'bronze']
+      - name: first_order_date
+        data_type: date
+        description: >
+          Local day of the store's first order, any status: when it started with Delivery
+          Center. Null for a store with no order. Stores first seen after the data's first
+          days are the new stores of the monetization forecast.
       - name: hub_name
         data_type: varchar
         description: Mall name.
