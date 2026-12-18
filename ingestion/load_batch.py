@@ -1,34 +1,19 @@
 """Load the next batch from RAW_SOURCE (the simulated source system) into RAW (the landing zone).
 
-Usage (from the repo root):
-    python ingestion/load_batch.py --until 2021-03-31   # initial load: everything up to that day
-    python ingestion/load_batch.py                      # next batch: the next LOAD_BATCH_DAYS days (default 3)
-    python ingestion/load_batch.py --dry-run            # print what the next batch would load, write nothing
-    python ingestion/load_batch.py --reset --until ...  # drop RAW and start over (RAW is rebuilt from RAW_SOURCE)
+The Kaggle data is a static snapshot; this loader makes it arrive like a real integration:
+  - batches by time: each run loads the window [previous window_end, window_end), midnight
+    UTC, tracked in RAW.DELIVERY_CENTER.LOAD_BATCHES (a watermark)
+  - late-arriving updates: orders = every order with ANY lifecycle timestamp in the window;
+    timestamps after the window are sent as null and a later batch re-sends the order with
+    them (fct_orders merges on order_id). order_status can't be hidden, so RAW can hold
+    FINISHED with finished = null: dbt's is_closed handles it
+  - payments and deliveries: only with the order's first batch, they never change
+  - reference tables (stores, hubs, channels, drivers, drivers_pii): a full copy every
+    batch, the source has no updated_at
+  - duplicates: ~1% of rows inserted twice (an at-least-once source); staging dedupes
+  - append-only RAW with _loaded_at and _batch_id; one transaction per batch
 
-Each run simulates the source system as it looked at a cut-off ("now" in the simulation).
-The batch covers the window [window_start, window_end): window_start is the previous
-batch's window_end, read from RAW.DELIVERY_CENTER.LOAD_BATCHES. Cut-offs are midnight UTC,
-the source's own clock (timestamps in the source are UTC).
-
-  orders      every order created before window_end that has ANY lifecycle timestamp
-              (created ... finished) inside the window. Created in the window = a new order;
-              only a later timestamp in the window = an update of an order sent before.
-              Timestamps at or after window_end are sent as null: they haven't happened yet.
-              The final order_status can't be hidden the same way (the source has no time of
-              status change), so RAW can hold FINISHED with finished = null; dbt's is_closed
-              flag handles it.
-  payments,   only for orders created in the window. They have no timestamps of their own,
-  deliveries  so they never change and are not re-sent with order updates.
-  drivers, stores, hubs, channels, drivers_pii
-              a full copy every batch: the source has no updated_at, so a full copy is the
-              only way to see changes. They are small.
-
-Every row gets _loaded_at (time of this run, UTC) and _batch_id. RAW is append-only:
-staging keeps the latest row per key. About 1% of each table's rows in a batch are
-inserted twice, to simulate an at-least-once source; staging must deduplicate them.
-
-The whole batch is one transaction: it lands completely or not at all.
+Flags: python ingestion/load_batch.py --help
 """
 
 from __future__ import annotations

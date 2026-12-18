@@ -14,10 +14,6 @@ policies, shipped through GitHub Actions, and surfaced in Tableau.
    each with evidence and a size. The sizes assume customers and stores behave the same
    after a change, so they are upper bounds to be tested, not optimized prices.
 
-> Status: done. Ingestion, dbt (staging, intermediate, marts), governance (roles, masking,
-> PII hashing) and CI/CD run in PROD; the Tableau dashboard reads `PROD.MARTS` live as
-> REPORTER. The answers to both questions are in [docs/results.md](docs/results.md).
-
 ## Results
 
 Full write-up, with the sizes, forecast, risks and limits: [docs/results.md](docs/results.md).
@@ -27,15 +23,23 @@ Full write-up, with the sizes, forecast, risks and limits: [docs/results.md](doc
   where 70% of deliveries are free.
 - **Free delivery is the main cause.** Delivery Center pays 935K for couriers on free
   deliveries; paid deliveries already earn +470K above the courier cost.
-- **One rate doesn't fit everyone.** Gold stores break even at 1.13%, Silver at 7.26%,
-  Bronze at 3.94%.
-- **Proposal:** a commission per partner tier (2% / 3% / 3.5%), a monthly allowance of
-  free deliveries paid by Delivery Center (200 / 50 / 20) with paid top-ups above it, and
-  a km charge above 6 km. Under these terms Jan-Apr 2021 would have earned **+433K BRL**
-  if stores buy a top-up for every free delivery above the allowance (95% interval over
-  stores: +247K to +630K).
+- **One rate doesn't fit everyone.** Stores fall into partner tiers by their average
+  orders per active month: Gold 750 or more (30 stores, 50% of order value), Silver 250 to
+  749 (76 stores), Bronze under 250 (773 stores). Gold breaks even at 1.13%, Silver at
+  7.26%, Bronze at 3.94%: the tiers differ in how many free deliveries they give, not
+  only in volume.
 
-### Dashboard
+## Proposal
+
+A commission per partner tier (Gold 2%, Silver 3%, Bronze 3.5%), a monthly allowance of
+free deliveries paid by Delivery Center (200 / 50 / 20) with paid top-ups above it, and a
+km charge above 6 km. Under these terms Jan-Apr 2021 would have earned **+433K BRL** if
+stores buy a top-up for every free delivery above the allowance (95% interval over
+stores: +247K to +630K).
+
+Terms per tier, risks and limits: [docs/results.md](docs/results.md).
+
+## Dashboard
 
 The Tableau workbook reads `PROD.MARTS` live as REPORTER, so it isn't published; these
 are screenshots of three of its five pages, January to April 2021, all filters open.
@@ -62,6 +66,7 @@ analytics model, and most of the work is in the gap between the two:
 | Timestamps as text; date-part columns that disagree with them | parsed timestamps, `dim_date` |
 | Lifecycle stages with gaps and out-of-order values | accumulating snapshot: milestones, durations, anomaly flags |
 | No margin, and no commission column | `margin_before_commission` with explicit, documented assumptions (K1/K2), and `margin_incl_plans` with the store plan income spread over the orders (A5); the take rate is a Tableau parameter on top |
+| No personal data on drivers or customers | synthetic driver PII (`drivers_pii`, generated with Faker), hashed and masked in `dim_driver_pii`, to show governance |
 | No driver city; shared operator accounts unmarked | `driver_city`, `is_shared_account` |
 | A static snapshot | incremental loads with late-arriving updates |
 
@@ -164,6 +169,8 @@ and only LOADER reads the PIX key. Recovery with Time Travel:
 
 ### Data flow
 
+ELT, not ETL: data lands in Snowflake as raw text, and every transformation runs inside
+the warehouse in dbt, where it is tested, versioned and documented.
 
 ```
 Kaggle CSVs
@@ -187,6 +194,9 @@ PROD                    MARTS consumed live by Tableau as REPORTER; PII masked u
 | `staging` | `dbt/models/staging/` | One model per source table. Renaming, casting, deduplication, PII hashing. Views. |
 | `intermediate` | `dbt/models/intermediate/` | Fan-out resolution (payments per order), grain decisions. Ephemeral/views. |
 | `marts` | `dbt/models/marts/` | `fct_orders` (incremental `merge`: the order's facts), `fct_order_margin` (rebuilt every run: delivery cost imputation, margin, headline-metric flags) plus conformed dimensions. Tables. |
+
+What would change with more data or a live source (SCD2 and surrogate keys, a monthly
+partner tier, an incremental margin table): [docs/scaling.md](docs/scaling.md).
 
 ## CI/CD
 

@@ -38,6 +38,8 @@ docs/profiling/*.csv
 
 # --- Personal notes, findings and plans (local only, never committed) ---
 notes.md
+interview_qa.md
+study_guide.md
 PROJECT_PLAN.md
 book_notes.md
 model_design_guide.md
