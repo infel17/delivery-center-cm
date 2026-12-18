@@ -1,0 +1,15 @@
+# Actions are pinned to a commit SHA (a tag like @v4 can be moved to other code; a SHA
+# can't). Dependabot opens a pull request when a new version comes out, updating the SHA
+# and the "# vX.Y.Z" comment, so the pins don't go stale. The PR runs ci.yml like any other.
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - "/"                    # .github/workflows/
+      - "/.github/actions/*"   # the composite action dbt-setup
+    schedule:
+      interval: monthly
+    groups:
+      actions:                 # one PR for all action updates, not one per action
+        patterns: ["*"]
