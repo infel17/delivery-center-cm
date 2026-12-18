@@ -1,9 +1,5 @@
 """Load the Kaggle CSV snapshot into RAW_SOURCE.DELIVERY_CENTER (the simulated source system).
 
-Usage (from the repo root):
-    python ingestion/load_snapshot.py               # all 7 tables
-    python ingestion/load_snapshot.py stores hubs   # only some tables
-
 For each CSV:
   1. create (or replace) a table with one VARCHAR column per CSV column,
      plus _loaded_at (load time, UTC). Every RAW_SOURCE table has this same shape:

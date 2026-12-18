@@ -1,3 +1,7 @@
+# Fast checks on the staged files at every `git commit` (run `pre-commit install` once;
+# all files: `pre-commit run --all-files`). Can be skipped with --no-verify, so ci.yml
+# runs SQLFluff and ruff again on every pull request.
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -5,12 +9,17 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
-        args: [--unsafe]   # dbt YAML uses Jinja, which the strict loader rejects
       - id: check-added-large-files
-        args: [--maxkb=500]
-      - id: detect-private-key
+        args: [--maxkb=500]   # the Kaggle CSVs are not ours to publish
+      - id: check-merge-conflict   # leftover <<<<<<< / >>>>>>> markers from a merge
       - id: no-commit-to-branch
         args: [--branch, main]
+
+  # Secrets: Snowflake key pairs, tokens, passwords, API keys (shown redacted).
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.7

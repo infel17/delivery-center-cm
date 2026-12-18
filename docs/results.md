@@ -132,13 +132,15 @@ Free delivery is most of the problem. Paid deliveries already make money.
 
 ### By partner tier
 
-Tier on `dim_store` by average monthly orders: gold ≥ 750, silver ≥ 250, bronze below.
+Tier on `dim_store`: a store's headline orders divided by the months it had any, counted
+from January 2021 (A9). The cuts are fixed numbers, not percentiles, so a store's tier
+depends only on its own volume.
 
-| Tier | Stores | Share of GMV | Free-delivery share of orders | Break-even commission | Bank fees, % of GMV |
-|---|---|---|---|---|---|
-| Gold | 30 | 50% | 14% | 1.13% | 2.58% |
-| Silver | 76 | 26% | 58% | 7.26% | 1.62% |
-| Bronze | 773 | 24% | 46% | 3.94% | 1.76% |
+| Tier | Average orders a month | About a day | Stores | Share of GMV | Free-delivery share of orders | Break-even commission | Bank fees, % of GMV |
+|---|---|---|---|---|---|---|---|
+| Gold | 750 or more | 25 or more | 30 | 50% | 14% | 1.13% | 2.58% |
+| Silver | 250 to 749 | 8 to 25 | 76 | 26% | 58% | 7.26% | 1.62% |
+| Bronze | under 250 | under 8 | 773 | 24% | 46% | 3.94% | 1.76% |
 
 A single break-even rate makes the best partners pay for the others: Gold needs 1.13%,
 Silver more than six times that, because of its free deliveries.

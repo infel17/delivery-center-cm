@@ -1,9 +1,5 @@
 """Profile the raw Delivery Center CSVs and write a Markdown report.
 
-Usage (from the repo root):
-    python ingestion/profile_csvs.py
-    python ingestion/profile_csvs.py --data-dir data --out docs/profiling/profiling_report.md
-
 Every column is read as text first. That way format problems (bad dates, stray
 spaces, non-numeric values) show up in the report instead of being silently
 "fixed" by pandas type inference. Numbers and dates are converted only inside
@@ -477,9 +473,11 @@ def deliveries_and_geo(r: Report, dfs) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--data-dir", type=Path, default=REPO_ROOT / "data")
+    parser.add_argument("--data-dir", type=Path, default=REPO_ROOT / "data",
+                        help="folder with the Kaggle CSVs (default: data)")
     parser.add_argument("--out", type=Path,
-                        default=REPO_ROOT / "docs" / "profiling" / "profiling_report.md")
+                        default=REPO_ROOT / "docs" / "profiling" / "profiling_report.md",
+                        help="report path (default: docs/profiling/profiling_report.md)")
     args = parser.parse_args()
 
     dfs, encodings = load(args.data_dir)
