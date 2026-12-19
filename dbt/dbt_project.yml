@@ -77,6 +77,10 @@ vars:
       usage: [reporter, hr_admin]
       select_all_tables: [hr_admin]
 
+# PROD only from deploy.yml: any other run with --target prod stops here (assert_prod_from_deploy.sql).
+on-run-start:
+  - "{{ assert_prod_from_deploy() }}"
+
 # Every data test's result, appended to <audit schema>.dbt_test_results: a data quality history.
 on-run-end:
   - "{{ log_test_results(results) }}"
