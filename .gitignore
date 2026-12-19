@@ -52,3 +52,7 @@ commands_cheatsheet.md
 tableau_build_guide.md
 prep_plan.md
 demo_script.md
+
+# --- Tableau workbooks (local only, large binaries) ---
+*.twbx
+*.twb
