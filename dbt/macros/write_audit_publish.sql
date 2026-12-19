@@ -12,6 +12,9 @@
       3. publish  wap_publish replaces each live table with a zero-copy clone of the tested
                   one. COPY GRANTS keeps the grants of the table it replaces, and a clone keeps
                   its tags, and with them its masks, so the new table is never readable unmasked.
+                  Then it re-applies the grants: each model's own grants config on its live
+                  table, and var prod_schema_grants on each live schema. So a schema that was
+                  dropped, and re-created here, is readable again by the same roles.
 
     Why clones, not ALTER SCHEMA ... SWAP WITH: a swap moves the schema-level grants with the
     schema, so REPORTER would lose PROD.MARTS. Each table is published atomically; the set of
@@ -74,6 +77,7 @@
         {{ exceptions.raise_compiler_error("wap_publish: DBT_WAP_SUFFIX is not set: nothing to publish from") }}
     {% endif %}
 
+    {% set live_schemas = [] %}
     {% for node in graph.nodes.values()
         if node.resource_type == 'model' and node.config.materialized in ['table', 'incremental'] %}
         {% set built = adapter.get_relation(node.database, node.schema, node.alias) %}
@@ -83,10 +87,80 @@
                 ~ " was not built: run dbt build first"
             ) }}
         {% endif %}
-        {% set live = node.database ~ '.' ~ _wap_live_schema(node.schema) ~ '.' ~ node.alias %}
-        {% do run_query("create schema if not exists " ~ node.database ~ "." ~ _wap_live_schema(node.schema)) %}
+        {% set live_schema = node.database ~ '.' ~ _wap_live_schema(node.schema) %}
+        {% set live = live_schema ~ '.' ~ node.alias %}
+        {% do run_query("create schema if not exists " ~ live_schema) %}
         {% do run_query("create or replace " ~ _table_kind(node) ~ " " ~ live ~ " clone " ~ built ~ " copy grants") %}
+        {% for statement in _wap_table_grants(node, live) %}
+            {% do run_query(statement) %}
+        {% endfor %}
         {{ log("Published " ~ built ~ " -> " ~ live, info=true) }}
+        {% if live_schema not in live_schemas %}
+            {% do live_schemas.append(live_schema) %}
+        {% endif %}
+    {% endfor %}
+
+    {# After the tables, so USAGE never opens a schema before its tables (and masks) are in. #}
+    {% for live_schema in live_schemas %}
+        {% for statement in _wap_schema_grants(live_schema) %}
+            {% do run_query(statement) %}
+        {% endfor %}
+        {{ log("Grants re-applied on " ~ live_schema, info=true) }}
+    {% endfor %}
+{% endmacro %}
+
+
+{#
+    The grants of a model's own config (e.g. dim_driver_pii: select to reporter), on its live
+    table. COPY GRANTS already keeps them when a table is replaced; this covers a table
+    published for the first time, e.g. into a schema that was dropped.
+#}
+{% macro _wap_table_grants(node, live) %}
+    {% set statements = [] %}
+    {% for privilege, roles in (node.config.get('grants') or {}).items() %}
+        {% for role in roles %}
+            {% do statements.append("grant " ~ privilege ~ " on table " ~ live ~ " to role " ~ role) %}
+        {% endfor %}
+    {% endfor %}
+    {{ return(statements) }}
+{% endmacro %}
+
+
+{# The grants var prod_schema_grants lists for a live schema (database.schema). #}
+{% macro _wap_schema_grants(live_schema) %}
+    {% set schema_name = live_schema.split('.')[-1] | lower %}
+    {% set grants = var('prod_schema_grants', {}).get(schema_name, {}) %}
+    {% set statements = [] %}
+    {% for role in grants.get('usage', []) %}
+        {% do statements.append("grant usage on schema " ~ live_schema ~ " to role " ~ role) %}
+    {% endfor %}
+    {% for role in grants.get('select_all_tables', []) %}
+        {% do statements.append("grant select on all tables in schema " ~ live_schema ~ " to role " ~ role) %}
+    {% endfor %}
+    {{ return(statements) }}
+{% endmacro %}
+
+
+{#
+    Prints the grant statements wap_publish would run, without running anything:
+        dbt run-operation wap_grants_preview --target dev --vars '{wap_schema_suffix: wap}'
+#}
+{% macro wap_grants_preview() %}
+    {% set live_schemas = [] %}
+    {% for node in graph.nodes.values()
+        if node.resource_type == 'model' and node.config.materialized in ['table', 'incremental'] %}
+        {% set live_schema = node.database ~ '.' ~ _wap_live_schema(node.schema) %}
+        {% for statement in _wap_table_grants(node, live_schema ~ '.' ~ node.alias) %}
+            {{ log(statement, info=true) }}
+        {% endfor %}
+        {% if live_schema not in live_schemas %}
+            {% do live_schemas.append(live_schema) %}
+        {% endif %}
+    {% endfor %}
+    {% for live_schema in live_schemas %}
+        {% for statement in _wap_schema_grants(live_schema) %}
+            {{ log(statement, info=true) }}
+        {% endfor %}
     {% endfor %}
 {% endmacro %}
 
