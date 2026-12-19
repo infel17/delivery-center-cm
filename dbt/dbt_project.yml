@@ -63,6 +63,20 @@ vars:
   # The production database: CI clones its incremental tables to test a merge onto real state.
   prod_database: prod
 
+  # Who may read each live PROD schema. wap_publish re-applies these after every publish, so
+  # a schema that was dropped and re-created by a deploy gets its grants back by itself.
+  #   usage              USAGE on the schema
+  #   select_all_tables  SELECT on every table in it
+  # REPORTER is not in pii.select_all_tables on purpose: it gets SELECT on a PII table only
+  # from that model's own grants config, after its columns are tagged (dim_driver_pii.sql).
+  prod_schema_grants:
+    marts:
+      usage: [reporter]
+      select_all_tables: [reporter]
+    pii:
+      usage: [reporter, hr_admin]
+      select_all_tables: [hr_admin]
+
 # Every data test's result, appended to <audit schema>.dbt_test_results: a data quality history.
 on-run-end:
   - "{{ log_test_results(results) }}"
