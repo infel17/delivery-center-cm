@@ -128,8 +128,6 @@ final as (
         order_moment_created,
         order_moment_accepted,
         order_moment_ready,
-        order_moment_collected,
-        order_moment_in_expedition,
         order_moment_delivering,
         order_moment_finished,
 
