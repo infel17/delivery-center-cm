@@ -31,6 +31,7 @@
         dbt run-operation clone_incremental_tables --args '{from_prod: true}' --target ci
 #}
 {% macro clone_incremental_tables(from_prod=false) %}
+    {{ assert_prod_from_deploy() }}
     {% if not from_prod and not var('wap_schema_suffix', '') %}
         {{ exceptions.raise_compiler_error(
             "clone_incremental_tables: set DBT_WAP_SUFFIX, or pass from_prod: true; "
@@ -68,6 +69,7 @@
         dbt run-operation wap_publish --target prod
 #}
 {% macro wap_publish() %}
+    {{ assert_prod_from_deploy() }}
     {% if not var('wap_schema_suffix', '') %}
         {{ exceptions.raise_compiler_error("wap_publish: DBT_WAP_SUFFIX is not set: nothing to publish from") }}
     {% endif %}

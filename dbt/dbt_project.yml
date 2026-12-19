@@ -63,6 +63,10 @@ vars:
   # The production database: CI clones its incremental tables to test a merge onto real state.
   prod_database: prod
 
+# PROD only from deploy.yml: any other run with --target prod stops here (assert_prod_from_deploy.sql).
+on-run-start:
+  - "{{ assert_prod_from_deploy() }}"
+
 # Every data test's result, appended to <audit schema>.dbt_test_results: a data quality history.
 on-run-end:
   - "{{ log_test_results(results) }}"
