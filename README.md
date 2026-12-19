@@ -1,4 +1,4 @@
-# Delivery Center — Contribution Margin per Order
+# Delivery Center: Contribution Margin per Order
 
 An end-to-end analytics engineering project: Brazilian food & goods delivery orders
 landed in Snowflake, transformed with dbt Core, governed with roles and masking
@@ -230,7 +230,7 @@ pre-commit install
 
 # 2. Credentials
 copy .env.example .env          # then fill in
-# profiles.yml lives at ~/.dbt/profiles.yml and reads env vars — never in this repo
+# profiles.yml lives at ~/.dbt/profiles.yml and reads env vars; it is never in this repo
 
 # 3. Snowflake account setup (once)
 #    run as ACCOUNTADMIN, in order: snowflake/00_setup.sql, 10_masking.sql,

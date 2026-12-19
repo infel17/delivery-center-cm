@@ -114,7 +114,7 @@ IDs here (G, T, P, M, R, S) never reuse a letter of [data_assumptions.md](../dat
 | P1 | Negative durations | paused_time: 176 (min −2,728), transit_time: 206 | Medium | Don't trust them. Recompute durations from the timestamps in dbt. |
 | P2 | Absurd maxima | cycle_time max 154,277 min (107 days); p99 is 2,710 min | Medium | Flag cycles > 24 h as outliers instead of deleting them. |
 | P3 | `cycle_time` doesn't always match finished − created | 94.6% agree within 1 minute | Low | Another reason to recompute. A test can compare the two. |
-| P4 | Typo in a column name: `order_metric_expediton_speed_time` | — | Low | Rename in staging. |
+| P4 | Typo in a column name: `order_metric_expediton_speed_time` | n/a | Low | Rename in staging. |
 
 ### Money
 
