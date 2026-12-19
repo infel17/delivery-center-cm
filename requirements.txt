@@ -6,7 +6,7 @@ dbt-snowflake~=1.12.6
 
 # Ingestion
 # dbt-snowflake 1.12 requires snowflake-connector-python>=4.2 and
-# cryptography>=46.0.5 — pinning these lower silently downgrades the adapter.
+# cryptography>=46.0.5; pinning these lower silently downgrades the adapter.
 snowflake-connector-python[pandas]~=5.3
 pandas~=2.2
 Faker~=30.0

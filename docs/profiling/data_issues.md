@@ -98,7 +98,7 @@ IDs here (G, T, P, M, R, S) never reuse a letter of [data_assumptions.md](../dat
 | # | Issue | Size | Severity | Handling |
 |---|---|---|---|---|
 | T1 | **`order_moment_delivered` is almost always empty** | 94.7% null, even for FINISHED orders (filled for 18% of own-channel orders, 4% of marketplace orders) | High | It and `finished` are different events. `delivered` = the driver confirms the handover. `finished` = the order is closed in the system: a median of 54 minutes after `delivered`, but 23+ hours later for 10% of orders. Use `created → delivering` (time to dispatch) as the reliable operations measure. Use `finished` as the end of the lifecycle, and flag cycles > 24 h. |
-| T2 | **Skipped stages**: a later timestamp is filled while an earlier one is empty | e.g. 52,556 finished orders without `in_expedition`, 28,139 without `collected` | Medium | Durations are null when either end is missing (never treated as 0). Accumulating snapshot: each milestone is nullable. |
+| T2 | **Skipped stages**: a later timestamp is filled while an earlier one is empty | e.g. 52,556 finished orders without `in_expedition`, 28,139 without `collected` | Medium | Durations are null when either end is missing (never treated as 0). Accumulating snapshot: each milestone is nullable. `fct_orders` keeps only the five stages its durations use (created, accepted, ready, delivering, finished); `collected` and `in_expedition` stay in staging, `delivered` too (T1). |
 | T3 | **Out-of-order timestamps** | ready < accepted: 2,963 (0.86%); in_expedition < collected: 881; finished < created: 144 | Medium | Keep the raw values. Compute durations only when they're ≥ 0; otherwise null + `has_out_of_order_timestamps` flag. |
 | T4 | **Canceled orders that look delivered** | 2,204 canceled orders have a DELIVERED delivery; 1,362 of them have a `finished` timestamp | Medium | Trust `order_status` (the business status) and exclude them from margin. Count them in a data-quality test (warn). |
 | T5 | Created-date part columns disagree with `order_moment_created` | day: 2, hour: 3 | Low | Drop the part columns and derive them from the timestamp (single source of truth). |
@@ -114,7 +114,7 @@ IDs here (G, T, P, M, R, S) never reuse a letter of [data_assumptions.md](../dat
 | P1 | Negative durations | paused_time: 176 (min −2,728), transit_time: 206 | Medium | Don't trust them. Recompute durations from the timestamps in dbt. |
 | P2 | Absurd maxima | cycle_time max 154,277 min (107 days); p99 is 2,710 min | Medium | Flag cycles > 24 h as outliers instead of deleting them. |
 | P3 | `cycle_time` doesn't always match finished − created | 94.6% agree within 1 minute | Low | Another reason to recompute. A test can compare the two. |
-| P4 | Typo in a column name: `order_metric_expediton_speed_time` | — | Low | Rename in staging. |
+| P4 | Typo in a column name: `order_metric_expediton_speed_time` | n/a | Low | Rename in staging. |
 
 ### Money
 

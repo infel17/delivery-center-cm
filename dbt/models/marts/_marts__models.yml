@@ -69,12 +69,6 @@ models:
       - name: order_moment_ready
         data_type: timestamp_ntz
         description: Order ready at the store, local time.
-      - name: order_moment_collected
-        data_type: timestamp_ntz
-        description: Picked up at the store (often by the hub team), local time.
-      - name: order_moment_in_expedition
-        data_type: timestamp_ntz
-        description: Reached the hub dispatch area, local time; often skipped [T2].
       - name: order_moment_delivering
         data_type: timestamp_ntz
         description: Courier on the way, local time.
